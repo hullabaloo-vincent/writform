@@ -107,6 +107,12 @@ export function setUnderlineKind(editor: Editor, kind: UnderlineKind | null): bo
   return editor.chain().focus().setMark("underline", { kind, c }).run();
 }
 
+/** A double underline on the selection (or none, when it has one). */
+export function toggleDoubleUnderline(editor: Editor): boolean {
+  const on = editor.isActive("underline") && underlineKindAttr(editor.getAttributes("underline").kind) === "double";
+  return on ? editor.chain().focus().unsetMark("underline").run() : setUnderlineKind(editor, "double");
+}
+
 /** The selection's underline in a colour (null: the text's own). */
 export function setUnderlineColor(editor: Editor, c: string | null): boolean {
   const kind = underlineKindAttr(editor.getAttributes("underline").kind);

@@ -13,7 +13,7 @@
 import type { JSONContent } from "@tiptap/core";
 
 import { encodeRevs } from "../../editor/review/TrackMarks";
-import { encodeBorder, encodeCrop, encodeSection, encodeTabs, type BulletMarker, type SectionProps } from "../../editor/schema/sanitize";
+import { encodeBorder, encodeCrop, encodeSection, encodeTabs, ownBulletValue, type BulletMarker, type SectionProps } from "../../editor/schema/sanitize";
 import { encodeCols } from "../../editor/tables/Table";
 import { encodeStyleEntry } from "../../editor/styles/docStyles";
 import { CUSTOM_STYLE_MAX, LEGAL, resolveStyles, type StyleAlign, type StyleProps } from "../../editor/styles/sheet";
@@ -42,7 +42,7 @@ const STYLE_ELEMENTS: Record<string, string> = {
 
 /** A bullet's kind, from the character Word draws it with (and the font:
  *  Symbol and Wingdings keep theirs in the private-use block). */
-function bulletKind(level: NumLevel): { marker: BulletMarker | null; task?: "on" | "off" } {
+function bulletKind(level: NumLevel): { marker: BulletMarker | string | null; task?: "on" | "off" } {
   const ch = (level.text ?? "").trim();
   const font = (level.font ?? "").toLowerCase();
   if (/^[\u2610\u25a1\u274f\u2751\u2752]$/.test(ch)) return { marker: null, task: "off" };
@@ -63,6 +63,9 @@ function bulletKind(level: NumLevel): { marker: BulletMarker | null; task?: "on"
   if (/^[\u25aa\u25a0\u25fc\u25fe]$/.test(ch)) return { marker: "square" };
   // "o" is Word's hollow bullet (Courier New).
   if (/^[o\u25e6\u25cb]$/.test(ch)) return { marker: "circle" };
+  // A bullet of the writer's own choosing: any other character that is
+  // not one of the round ones every list starts with.
+  if (Array.from(ch).length === 1 && !/^[\u2022\u25cf\u2219\u00b7\u2981\u26ab\u2b24]$/.test(ch) && !/[\ue000-\uf8ff]/.test(ch)) return { marker: ownBulletValue(ch) };
   return { marker: null };
 }
 
@@ -363,7 +366,7 @@ export function toContent(paras: Para[], styles: Styles, numbering: Numbering, l
     kind: "bullet" | "ordered" | "task";
     type: string | null;
     start: number;
-    marker: BulletMarker | null;
+    marker: BulletMarker | string | null;
     checked: boolean;
     legal: boolean;
   }

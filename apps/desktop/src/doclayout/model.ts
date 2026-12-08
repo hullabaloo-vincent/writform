@@ -16,7 +16,7 @@ import { bodyLook, pageDims, type DocSettings } from "../apps/documents/docSetti
 // node modules don't, so what the layout needs of them — how their
 // attributes are read — comes from schema/sanitize (harness/worker.test.ts
 // runs the worker where there is no window, and fails if that changes).
-import { capsAttr, letterSpacingAttr, underlineKindAttr, type UnderlineKind, type Caps, colorAttr, decimalMark, parseTabs, type TabStop, firstIndentAttr, imageAlign, imageCaption, indentAttr, lineAtAttr, lineRuleAttr, linesAttr, MARKER_GLYPH, markerAttr, noteKind, noteLabel, noteFormat, noteRestart, parseBorder, parseCols, parseSection, sizeAttr, tocDepth, vscriptAttr, type Border, type ImageAlign, type LineRule, type NoteKind, type SectionProps, type TableLines, type VScript, cellEdges, imageBorder, imageRound, type CellEdges, type Edge, viewOf, type PictureView, cellVAlign, rowHeight, rowKeep, tableAlign, tableIndent, type CellVAlign, type TableAlign } from "../editor/schema/sanitize";
+import { capsAttr, letterSpacingAttr, underlineKindAttr, type UnderlineKind, type Caps, colorAttr, decimalMark, parseTabs, type TabStop, firstIndentAttr, imageAlign, imageCaption, indentAttr, lineAtAttr, lineRuleAttr, linesAttr, MARKER_GLYPH, markerAttr, ownBullet, noteKind, noteLabel, noteFormat, noteRestart, parseBorder, parseCols, parseSection, sizeAttr, tocDepth, vscriptAttr, type Border, type ImageAlign, type LineRule, type NoteKind, type SectionProps, type TableLines, type VScript, cellEdges, imageBorder, imageRound, type CellEdges, type Edge, viewOf, type PictureView, cellVAlign, rowHeight, rowKeep, tableAlign, tableIndent, type CellVAlign, type TableAlign } from "../editor/schema/sanitize";
 import {
   BLOCK_GAP,
   BULLETS,
@@ -207,6 +207,8 @@ export interface DocTable extends BlockBase {
 export interface DocToc extends BlockBase {
   kind: "toc";
   depth: number;
+  /** The headings alone: no page numbers, no dots up to them. */
+  plain?: true;
   family: string;
   size: number;
   leading: number;
@@ -551,8 +553,11 @@ export function buildDocModel(doc: JSONContent, opts: DocModelOptions): DocModel
     // An untyped numbered list inside a legal one carries the numbering on.
     const isLegal = ordered && (type === LEGAL || (type === null && legal !== null));
     const marker = markerAttr(node.attrs?.marker);
-    // (Legal numbering always counts from 1: the screen's counters do.)
-    let n = ordered && !isLegal ? (num(node.attrs?.start) ?? 1) : 1;
+    const own = ordered || tasks ? null : ownBullet(node.attrs?.marker);
+    if (own && !COMMON.test(own)) exotic = true;
+    // (A list inside a legal one carries its numbering on, from 1: the
+    // screen's counters do, and Word's levels.)
+    let n = ordered && (!isLegal || legal === null) ? (num(node.attrs?.start) ?? 1) : 1;
     const left = ctx.left + LIST_INDENT;
     for (const item of node.content ?? []) {
       let first = true;
@@ -576,7 +581,7 @@ export function buildDocModel(doc: JSONContent, opts: DocModelOptions): DocModel
             if (tasks) head.sign = item.attrs?.checked === true ? "boxOn" : "box";
             else if (ordered) head.marker = isLegal ? listMarker(n, LEGAL, legal ?? []) : listMarker(n, type);
             else if (marker === "check") head.sign = "tick";
-            else head.marker = marker ? MARKER_GLYPH[marker] : BULLETS[depth % BULLETS.length];
+            else head.marker = own ?? (marker ? MARKER_GLYPH[marker] : BULLETS[depth % BULLETS.length]);
           }
           out.push(...inner);
         }
@@ -759,6 +764,7 @@ export function buildDocModel(doc: JSONContent, opts: DocModelOptions): DocModel
             left: ctx.left,
             right: ctx.right,
             depth: tocDepth(node.attrs?.depth),
+            ...(s.tocNumbers ? {} : { plain: true as const }),
             family: bodyFace.family,
             size: bodySize,
             leading: bodySize * SINGLE * Math.min(body.line, 1.3),

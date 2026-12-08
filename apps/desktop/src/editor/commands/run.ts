@@ -10,13 +10,16 @@ import type { DocSettings, SetupSection } from "../../apps/documents/docSettings
 import { stepZoom, useDocZoom } from "../../apps/documents/shell/zoom";
 import { chapterAt, chapterFocus, focusChapterAt, showEverything } from "../ChapterFocus";
 import { editPlaces, goBackToEdit } from "../EditPlaces";
-import { changeCase, clearFormatting, insertDate, insertSpecial, setListStart, type CaseKind } from "../format/commands";
+import { changeCase, clearFormatting, clearParagraphFormatting, clearTextFormatting, cycleCase, insertDate, insertSpecial, setListStart, type CaseKind } from "../format/commands";
 import type { FormatContext } from "../format/effective";
 import { growSelection, shrinkSelection } from "../format/grow";
 import { canMoveBlocks, moveBlocks } from "../format/movePicture";
-import { stepIndent, toggleColumnBreak } from "../format/ParaFormat";
-import { stepRunSize, toggleScript } from "../format/run";
+import { canShiftHeadings, shiftHeadings } from "../format/outline";
+import { paintFormat, pickUpFormat, usePainter } from "../format/painter";
+import { setLineHeight, stepHanging, stepIndent, toggleColumnBreak } from "../format/ParaFormat";
+import { nudgeRunSize, stepRunSize, toggleScript } from "../format/run";
 import { toggleWordMark } from "../format/wordMark";
+import { toggleCaps, toggleDoubleUnderline } from "../marks/RunDepth";
 import { insertNote } from "../nodes/Footnote";
 import { toggleChecklist } from "../nodes/TaskList";
 import { insertToc } from "../nodes/Toc";
@@ -25,6 +28,7 @@ import { applyStyle } from "../styles/apply";
 import { insertTable } from "../tables/Table";
 import { insertPageBreak, setDocAlign } from "../TextFormat";
 import { useDarkPaper } from "../ui/darkPaper";
+import { useLinkAsk } from "../ui/LinkFlyout";
 import { useRulerShown } from "../ui/Ruler";
 import { EDITOR_COMMANDS } from "./catalog";
 
@@ -40,6 +44,8 @@ export interface ShellActions {
   pageSetup?: (section?: SetupSection) => void;
   preview?: () => void;
   print?: () => void;
+  /** Send or store what is waiting, and keep a version if the text changed. */
+  save?: () => void;
   toggleMarks?: () => void;
   togglePageView?: () => void;
   toggleFocus?: () => void;
@@ -87,7 +93,7 @@ const styled = (id: string): Runner => ({
 });
 const cased = (kind: CaseKind): Runner => edit((editor) => changeCase(editor, kind));
 const heading = (level: 1 | 2 | 3 | 4 | 5 | 6): Runner => edit((editor) => editor.chain().focus().toggleHeading({ level }).run());
-const setting = (key: "hyphenate" | "lineNumbers"): Runner => ({
+const setting = (key: "hyphenate" | "lineNumbers" | "tocNumbers"): Runner => ({
   enabled: (_e, ctx) => ctx.editable && !!ctx.settings && !!ctx.patchSettings,
   run: (_e, ctx) => ctx.settings && ctx.patchSettings?.({ [key]: !ctx.settings[key] }),
 });
@@ -108,6 +114,21 @@ const zoom = (to: (now: number) => void): Runner => ({
     to(state.mode === "percent" ? state.z : state.shown);
   },
 });
+const spaced = (multiple: number): Runner => edit((editor) => setLineHeight(editor, { multiple }));
+const sized = (step: (editor: Editor, dir: 1 | -1, rich: FormatContext) => boolean, dir: 1 | -1): Runner => ({
+  enabled: (_e, ctx) => ctx.editable && !!ctx.rich,
+  run: (e, ctx) => ctx.rich && step(e, dir, ctx.rich),
+});
+/** The blocks of the text the selection touches (the last not included). */
+const blocksOf = (editor: Editor): [number, number] => {
+  const { $from, $to } = editor.state.selection;
+  return [$from.index(0), $to.index(0) + 1];
+};
+/** The selected headings a level up (-1) or down (1) the outline. */
+const outlined = (dir: -1 | 1): Runner => ({
+  enabled: (e, ctx) => ctx.editable && canShiftHeadings(e, ...blocksOf(e), dir),
+  run: (e) => shiftHeadings(e, ...blocksOf(e), dir),
+});
 /** The list item the caret is in, if it is in one. */
 const itemAt = (editor: Editor): "taskItem" | "listItem" | null => (editor.isActive("taskItem") ? "taskItem" : editor.isActive("listItem") ? "listItem" : null);
 
@@ -119,15 +140,34 @@ export const RUNNERS: Readonly<Record<string, Runner>> = {
   "doc.code": edit((e) => e.chain().focus().toggleCode().run()),
   "doc.subscript": edit((e) => toggleScript(e, "sub")),
   "doc.superscript": edit((e) => toggleScript(e, "super")),
-  "doc.larger": { enabled: (_e, ctx) => ctx.editable && !!ctx.rich, run: (e, ctx) => ctx.rich && stepRunSize(e, 1, ctx.rich) },
-  "doc.smaller": { enabled: (_e, ctx) => ctx.editable && !!ctx.rich, run: (e, ctx) => ctx.rich && stepRunSize(e, -1, ctx.rich) },
+  "doc.larger": sized(stepRunSize, 1),
+  "doc.smaller": sized(stepRunSize, -1),
+  "doc.size.up1": sized(nudgeRunSize, 1),
+  "doc.size.down1": sized(nudgeRunSize, -1),
+  "doc.font": shell((s) => s.pageSetup && (() => s.pageSetup?.("font"))),
+  "doc.caps.all": edit((e) => toggleCaps(e, "all")),
+  "doc.caps.small": edit((e) => toggleCaps(e, "small")),
+  "doc.underline.double": edit((e) => toggleDoubleUnderline(e)),
+  "doc.format.copy": edit((e, ctx) => usePainter.getState().hold(pickUpFormat(e, ctx.rich?.level ?? 1))),
+  "doc.format.paste": {
+    enabled: (_e, ctx) => ctx.editable && !!usePainter.getState().held,
+    run: (e) => {
+      const held = usePainter.getState().held;
+      if (held) paintFormat(e, held);
+    },
+  },
   "doc.clear": edit((e) => clearFormatting(e)),
+  "doc.clear.text": edit((e) => clearTextFormatting(e)),
+  "doc.clear.paragraph": edit((e) => clearParagraphFormatting(e)),
   "doc.here": shell((s) => s.pageSetup && (() => s.pageSetup?.("here"))),
   "doc.case.sentence": cased("sentence"),
   "doc.case.lower": cased("lower"),
   "doc.case.upper": cased("upper"),
   "doc.case.title": cased("title"),
   "doc.case.toggle": cased("toggle"),
+  "doc.case.cycle": edit((e) => cycleCase(e)),
+  // (The form is the ribbon's: it opens it, wherever it is.)
+  "doc.link": { run: () => useLinkAsk.getState().ask(), leaves: true },
 
   "doc.normal": edit((e) => e.chain().focus().setParagraph().run()),
   "doc.h1": heading(1),
@@ -153,6 +193,13 @@ export const RUNNERS: Readonly<Record<string, Runner>> = {
     const item = itemAt(e);
     return item ? e.chain().focus().liftListItem(item).run() : stepIndent(e, -1);
   }),
+  "doc.line.1": spaced(1),
+  "doc.line.15": spaced(1.5),
+  "doc.line.2": spaced(2),
+  "doc.hang.more": edit((e) => stepHanging(e, 1)),
+  "doc.hang.less": edit((e) => stepHanging(e, -1)),
+  "doc.heading.up": outlined(-1),
+  "doc.heading.down": outlined(1),
 
   "doc.bullets": edit((e) => e.chain().focus().toggleBulletList().run()),
   "doc.numbers": edit((e) => e.chain().focus().toggleOrderedList().run()),
@@ -180,8 +227,10 @@ export const RUNNERS: Readonly<Record<string, Runner>> = {
   "doc.margins": shell((s) => s.pageSetup && (() => s.pageSetup?.("margins"))),
   "doc.headers": shell((s) => s.pageSetup && (() => s.pageSetup?.("header"))),
   "doc.hyphenate": setting("hyphenate"),
+  "doc.toc.numbers": setting("tocNumbers"),
   "doc.linenumbers": setting("lineNumbers"),
   "doc.preview": shell((s) => s.preview),
+  "doc.save": shell((s) => s.save),
   "doc.print": shell((s) => s.print),
   "doc.marks": { enabled: (_e, ctx) => !!ctx.shell.toggleMarks, run: (_e, ctx) => ctx.shell.toggleMarks?.() },
   "doc.pageview": { enabled: (_e, ctx) => !!ctx.shell.togglePageView, run: (_e, ctx) => ctx.shell.togglePageView?.() },
@@ -202,6 +251,10 @@ export const RUNNERS: Readonly<Record<string, Runner>> = {
   "doc.mode.edit": mode("edit"),
   "doc.mode.suggest": mode("suggest"),
   "doc.mode.view": mode("view"),
+  "doc.mode.toggle": {
+    enabled: (_e, ctx) => !!ctx.review && (ctx.review.mode === "suggest" || ctx.review.canSuggest),
+    run: (_e, ctx) => ctx.review?.setMode(ctx.review.mode === "suggest" ? "edit" : "suggest"),
+  },
   "doc.change.next": { enabled: () => true, run: (e) => stepChange(e, 1) },
   "doc.change.previous": { enabled: () => true, run: (e) => stepChange(e, -1) },
   "doc.change.accept": resolve("accept"),

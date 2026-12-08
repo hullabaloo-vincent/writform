@@ -231,7 +231,8 @@ const press = (e: Editor, key: string, mods: { ctrl?: boolean; shift?: boolean; 
   check("a book goes by its headings only: a number finds no page", document.querySelector<HTMLButtonElement>(".wf-goto button.wf-primary")?.disabled === true && field().placeholder === "A heading");
   await act(async () => root.unmount());
 
-  check("the command opens it, by name and by key", runCommand("doc.goto", e, ctx) && went === 1 && keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.goto")!, false) === "Alt-Mod-g" && press(e, "g", { ctrl: true, alt: true }) && went === 2);
+  check("the command opens it, by name and by key", runCommand("doc.goto", e, ctx) && went === 1 && keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.goto")!, false, "manuscript") === "Alt-Mod-g" && press(e, "g", { ctrl: true, alt: true }) && went === 2);
+  check("in a Document the key is Word's, Ctrl+G or F5", keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.goto")!, false, "none") === "Mod-g" && press(e, "g", { ctrl: true }) && press(e, "F5") && went === 4, String(went));
   e.destroy();
 }
 

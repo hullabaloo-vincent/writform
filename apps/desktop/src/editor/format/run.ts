@@ -21,12 +21,16 @@ import { colorAttr, sizeAttr, type VScript } from "../schema/sanitize";
 import { setDocFont, setDocFontSize, SIZE_LADDER } from "../TextFormat";
 import { blockBaseSize, effectiveRun, type FormatContext } from "./effective";
 
+/** A point more or less than `size`. */
+const pointSize = (size: number, dir: 1 | -1): number => Math.max(4, Math.min(200, Math.round(size + dir)));
+
 /** The next size up or down Word's ladder from `size`. */
 export function stepSize(size: number, dir: 1 | -1): number {
   if (dir > 0) return SIZE_LADDER.find((s) => s > size) ?? Math.min(200, size + 10);
   const below = [...SIZE_LADDER].reverse().find((s) => s < size);
   return below ?? Math.max(4, size - 1);
 }
+const ladderSize = stepSize;
 
 /** Paragraphs and headings lying wholly inside the selection. */
 function coveredBlocks(state: EditorState): { node: PmNode; pos: number }[] {
@@ -124,7 +128,7 @@ export function toggleScript(editor: Editor, v: VScript): boolean {
  * One size larger or smaller. Every piece of the selection steps from its
  * own size, so a heading and its text keep their difference.
  */
-export function stepRunSize(editor: Editor, dir: 1 | -1, ctx: FormatContext): boolean {
+export function stepRunSize(editor: Editor, dir: 1 | -1, ctx: FormatContext, stepSize: (size: number, dir: 1 | -1) => number = ladderSize): boolean {
   const { state } = editor;
   if (ctx.level < 2) {
     const { $from } = state.selection;
@@ -169,6 +173,12 @@ export interface RunShortcutOptions {
   shortcuts: boolean;
   /** The document's styles and level, when the keys are pressed. */
   context: () => FormatContext | null;
+}
+
+/** One point larger or smaller (Word's Ctrl+] and Ctrl+[), each piece of
+ *  the selection from its own size. */
+export function nudgeRunSize(editor: Editor, dir: 1 | -1, ctx: FormatContext): boolean {
+  return stepRunSize(editor, dir, ctx, pointSize);
 }
 
 /** ⌘= subscript, ⌘⇧= superscript, ⌘⇧. larger, ⌘⇧, smaller — as in Word. */

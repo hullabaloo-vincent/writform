@@ -2,7 +2,8 @@
 
 Keys are written as on Windows and Linux. On a Mac, press ⌘ where it
 says Ctrl and ⌥ where it says Alt. The app shows each key as your
-computer has it.
+computer has it. In the Document format the keys are Microsoft Word's.
+They are listed under **Word's keys** below.
 
 ## Writing sessions
 
@@ -68,6 +69,9 @@ submission manuscript.
   *Not saved* (with what to do about it), and closing, signing out or quitting
   waits a moment for unsent edits. On-device documents save atomically, so a
   crash mid-save can't damage the file.
+- **Ctrl+S** works as hands expect, in every format. It sends or stores
+  at once whatever is still waiting, keeps a version if the text changed,
+  and the indicator says *Saved*. Nothing depends on pressing it.
 - **Writing formats**: None, Screenplay, Stage Play, Manuscript, or Poetry.
   Each format adds its own element types (scene heading, character,
   dialogue, …) with correct margins and Final-Draft-style Tab/Enter cycling
@@ -235,14 +239,14 @@ submission manuscript.
   as changes against the revision before it) and restored. Restoring saves
   a "Before restoring" version first and keeps comments on untouched
   paragraphs.
-- **Find and replace** (Ctrl+F, and Ctrl+H to replace, or ⌥⌘F on a Mac): finds phrases even across italics,
+- **Find and replace** (Ctrl+F, and Ctrl+H to replace, or ⌥⌘F on a Mac. In a Document Replace is Ctrl+H on a Mac too): finds phrases even across italics,
   curly and straight quotes match each other, and match case and whole words
   are a click away. Ctrl+G or F3 step through matches. Replace keeps the
   formatting and Replace All is a single undo. Opening it never moves your
   cursor until you step to a match. Footnotes and endnotes are
   searched too. A match inside a note marks the note's number, the count
   says "in a note", and Replace changes the note's words like any others.
-- **Go to** (click the page count, or Ctrl+Alt+G): type a page
+- **Go to** (click the page count, or Ctrl+Alt+G. In a Document Ctrl+G or F5): type a page
   number, `+2` or `-1` for pages from here, or some words of a heading.
   The pages are the printed ones. A book's manuscript goes by headings.
 - **Back to where you last wrote** (Shift+F5): the caret returns to the
@@ -261,8 +265,8 @@ submission manuscript.
   only, in documents and writing sessions alike. Colored text is made
   lighter where it could not otherwise be read. Print, PDF and Word files
   are unchanged.
-- **Formatting here** (the top of the sliders panel's Text tab, or Ctrl+K
-  "formatting here"): the style of the text at the caret, what its
+- **Formatting here** (the top of the sliders panel's Text tab, or the
+  quick switcher's "formatting here"): the style of the text at the caret, what its
   paragraph was given on top of that, and what the words themselves were
   given, each with a **Clear** of its own.
 - **Move a section from the outline**: in a Document the outline's
@@ -270,7 +274,7 @@ submission manuscript.
   its neighbors, and takes it up or down a level with the headings
   beneath it. Drag a heading to do the same by hand.
 - **Show only this chapter** (the button at the end of a row in the
-  outline, or Ctrl+K): the page shows one chapter, from its heading to the
+  outline, or the quick switcher): the page shows one chapter, from its heading to the
   next. It is the same document, with the rest hidden and not taken
   out, so co-writers and exports see the whole text. A bar over the page
   names the chapter and steps to the one before or after. The caret
@@ -300,22 +304,25 @@ submission manuscript.
 - **Word count**: on every screen, including phones. With text selected it
   reads "120 of 12,345 words". Click it to set a **word-count goal**.
   Progress rides under the count as a thin bar, per document, on this device.
+  The same click shows the **character count**, with spaces and without,
+  for the whole text and for what is selected.
 - **The ribbon** (Document format): four Word-style tabs of controls.
   **Home** has undo, the **format painter**, **styles** (below), and font
   and size for the words you select (*Larger*/*Smaller*, Ctrl+Shift+. and Ctrl+Shift+, step
   Word's ladder, and the inspector takes any size). It has bold, italic,
   underline, strikethrough, **subscript** and **superscript** (Ctrl+= and Ctrl+Shift+=),
   **text color** and **highlight**, inline code, **change case** and
-  **clear formatting**. It has bulleted lists with a choice of marker,
-  numbered lists with a numbering style (1, a, A, i, I, or legal 1.1.1) and
-  *restart* or *continue*, **checklists** (Ctrl+Shift+9) with boxes you tick, and
+  **clear formatting**. It has bulleted lists with a choice of marker or a
+  character of your own, numbered lists with a numbering style (1, a, A, i,
+  I, or legal 1.1.1) and *restart*, *continue* or **Start at** any number,
+  **checklists** (Ctrl+Shift+9) with boxes you tick, and
   indent/outdent (of a list item, or of a paragraph, half an inch at a
-  time). It also has alignment (Ctrl+Shift with L, E, R or J), line and paragraph spacing,
+  time). It also has alignment (Ctrl+L, E, R and J), line and paragraph spacing,
   paragraph **shading** and **borders** (a box, a line above or below, or a
   bar at the left, where neighbors with the same border are one box),
   **sort A to Z**, and **show paragraph marks** (¶).
   **Insert** has page break (Ctrl+Enter), column break and section break, and a
-  **table** (pick its size from a grid). It has **link** (Ctrl+Shift+K: an address,
+  **table** (pick its size from a grid). It has **link** (Ctrl+K: an address,
   and the words to show when nothing is selected), picture, quote, code
   block and divider. It also has **footnote**, **endnote** and a
   **table of contents**, a **symbol** palette, and today's date.
@@ -368,9 +375,61 @@ submission manuscript.
   document, so collaborators, the PDF and the Word file all have them.
   Normal is the document's body text (Document tab of the inspector). After
   a title, subtitle or caption, Enter goes back to body text.
-- **Format painter**: click it, then select other text. It takes the
-  formatting of the words you were on (and whole paragraphs take the
-  paragraph's alignment, spacing and indents too). Escape puts it down.
+- **Format painter** (Home, beside Undo): click it, then select other
+  text. It takes the formatting of the words you were on (and whole
+  paragraphs take the paragraph's alignment, spacing and indents too).
+  One click paints once. A double click keeps the brush in hand to paint
+  one place after another until Escape. By key, Ctrl+Shift+C copies the
+  formatting and Ctrl+Alt+V pastes it on the selection, as often as you
+  like.
+- **Word's keys** (Document format): the keys are the ones Word has, so
+  hands used to Word find them. Manuscripts and scripts keep their own
+  keys. Ctrl+/ lists the keys of the format that is open, and every
+  tooltip shows them.
+
+  | Does | Windows and Linux | Mac |
+  |---|---|---|
+  | Link | Ctrl+K | ⌘K |
+  | Quick switcher, while writing in a Document | Ctrl+Shift+P | ⇧⌘P |
+  | Align left, center, right, justify | Ctrl+L, E, R, J | ⌘L, E, R, J |
+  | Bullets | Ctrl+Shift+L | ⇧⌘L |
+  | Line spacing single, double, one and a half | Ctrl+1, 2, 5 | ⌘1, 2, 5 |
+  | Indent, outdent | Ctrl+M, Ctrl+Shift+M | ⌃⇧M, ⇧⌘M |
+  | Hanging indent, and back | Ctrl+T, Ctrl+Shift+T | ⌘T, ⇧⌘T |
+  | Normal style | Ctrl+Shift+N | ⇧⌘N |
+  | Clear the words' formatting | Ctrl+Space | ⌃Space |
+  | Clear the paragraph's formatting | Ctrl+Q | |
+  | Font size up or down a point | Ctrl+] and Ctrl+[ | ⌘] and ⌘[ |
+  | Font (the inspector's Font part) | Ctrl+D | ⌘D |
+  | All capitals, small capitals, double underline | Ctrl+Shift+A, K, D | ⇧⌘A, K, D |
+  | Change case, in turn | Shift+F3 | ⇧F3 |
+  | Copy formatting | Ctrl+Shift+C or Ctrl+Alt+C | ⇧⌘C or ⌥⌘C |
+  | Paste formatting | Ctrl+Alt+V | ⌥⌘V |
+  | Footnote, endnote | Ctrl+Alt+F, Ctrl+Alt+D | ⌥⌘F, ⌥⌘E |
+  | Comments | Ctrl+Alt+M | ⌥⌘A |
+  | Suggesting on and off | Ctrl+Shift+E | ⇧⌘E |
+  | Formatting marks | Ctrl+Shift+8 | ⌘8 |
+  | Go to | Ctrl+G or F5 | ⌥⌘G or F5 |
+  | Replace | Ctrl+H | ⌃H |
+  | Redo | Ctrl+Y | ⇧⌘Z |
+  | Column break | Ctrl+Shift+Enter | ⇧⌘↩ |
+  | Heading up or down a level | Alt+Shift+Left, Right | ⌃⇧←, → |
+  | Inline code | Ctrl+` | ⌃` |
+
+  Bold, italic, underline, headings (Ctrl+Alt+1 to 6), page break,
+  subscript and superscript, the size ladder, Find, print, undo, moving a
+  paragraph, F7, F8 and Shift+F5 are as before, and Ctrl+Shift+V still
+  pastes plain text. A key that cannot do its work just then (Ctrl+E for
+  someone who can only read) does nothing and is not passed on. In the browser a few
+  keys belong to the browser and cannot be taken (Ctrl+T, Ctrl+Shift+T,
+  Ctrl+N, Ctrl+Shift+N, Ctrl+W, Ctrl+Q). Those commands are in the quick
+  switcher by name there.
+- **Capitals, letter spacing and underline styles** (Home ▸ More text
+  formatting): **all capitals** and **small capitals** change how the
+  letters are drawn and leave what you typed as it was. Letters can sit
+  closer or wider apart. An underline can be double, dotted, dashed or
+  wavy and have a color of its own, and a line through can be double.
+  Word files keep all of them.
 - **Pasting from Word, Google Docs and the web** (Document format)
   **matches this document** by default: the words come in with their
   structure (paragraphs, headings, lists, tables, links) and their emphasis
@@ -382,6 +441,15 @@ submission manuscript.
   again). The choice stays until you type the next thing, and Escape or the
   × settles it sooner. Word's typed-out bullets become real lists. What you
   copy inside the app pastes exactly as it was. Ctrl+Shift+V still pastes plain text.
+- **Pictures by paste and drop**: paste a screenshot or a copied picture,
+  or drop picture files from Finder or Explorer onto the page. A line
+  shows where a drop will land. A dimmed preview stands in while each
+  picture is stored, and the text can be written in meanwhile. PNG, JPEG
+  and GIF are kept as they are. WebP, HEIC and other kinds the app can
+  read are converted, and an SVG is refused with a note. Pictures inside
+  text pasted from the web or from Word come in with it. A file that is
+  not a picture is not imported this way. Drop it on the list of
+  documents instead. On-device manuscripts take pictures too.
 - **Tables** (Document format): Insert ▸ Table, then type. Tab moves to the
   next cell and adds a row after the last. The Table tab adds and deletes
   rows and columns, merges and splits cells, marks a **header row** (set
@@ -391,7 +459,12 @@ submission manuscript.
   screen). *Even widths* shares the page out equally. A table from Word, a
   spreadsheet or a web page pastes as a table. A table is never wider
   than the sheet: where the window is narrower than the paper, its columns
-  keep their proportions. A cell can have **borders of its own** (a
+  keep their proportions. **Size and place** on the Table tab sets a
+  least height for the rows, keeps each row whole on one page, makes the
+  rows the same height or the columns the same width, puts the words at
+  the top, middle or bottom of their cells, and sets the table at the
+  left, center or right of the page or in from the left by a measure. A
+  cell can have **borders of its own** (a
   colored rule down the side of a column, say). They come in from Word and
   go back out, though there is no control for drawing them here yet. In a
   table with no lines, faint guides show where the cells are while the
@@ -415,7 +488,19 @@ submission manuscript.
 - **Table of contents** (Document format): Insert ▸ Contents lists the
   document's headings and keeps itself up to date. Click an entry to go to
   it. On paper each entry has its page number and a row of dots, and in the
-  PDF each is a link.
+  PDF each is a link. The same menu chooses how many levels of heading it
+  lists (Heading 1 only, up to all six) and whether the **page numbers**
+  show. Word files keep both choices.
+- **How notes are numbered** (Insert ▸ Note numbers): footnotes and
+  endnotes each count in 1 2 3, i ii iii, I II III, a b c, A B C or marks
+  (* † ‡). Footnotes can start again in each section or on each page.
+  The same menu makes every footnote an endnote, or the other way.
+- **Tab stops and the ruler** (Document format): Layout ▸ Tabs gives a
+  paragraph its own stops (left, center, right or decimal), each with an
+  optional leader of dots, dashes or a line. The **ruler** (in the zoom
+  menu, on desktop) shows the page's margins, the paragraph's indents and
+  its tab stops, and each can be dragged. Click the ruler to set a left
+  stop there, and drag a stop down off it to take it away.
 - **Sections** (Document format): Layout ▸ Section starts a new section at
   the paragraph the caret is in. A section begins on a new page and can
   have its own paper, orientation, margins, number of columns, and page
@@ -432,7 +517,9 @@ submission manuscript.
   other blocks, with no anchors or wrapping to go wrong. To **move** it,
   drag the handle on its corner to where it should go (a line shows the
   place), or use *Up* and *Down* on the Picture tab or Alt+↑ and Alt+↓. Borders
-  and corners come in from Word and go back out.
+  and corners come in from Word and go back out. **Crop** drags the
+  picture's edges in (the file itself is not cut), and it can be turned a
+  quarter at a time.
 - **Document inspector** (the sliders button, Document format): settings
   saved *in* the document, so collaborators see the same layout. Text tab:
   the selection's font and size (any size), alignment, line spacing (a
@@ -452,7 +539,10 @@ submission manuscript.
   1/i/I/a/A style from any starting number. Body-text defaults cover font,
   size, line spacing, paragraph spacing and first-line indent (indent + 0 pt
   spacing gives the classic book look). Hyphenation and line numbers are
-  here too.
+  here too. **Use this for new documents** at the foot of the Document
+  tab keeps this document's paper, margins, body font, size and line
+  spacing as the start of every new Document on this device. *Go back to
+  the usual* forgets them.
 - **Preview** (the eye button, every format): every page exactly as it
   will print, in the same layout the PDF and the printer get. A screenplay,
   a stage play and a poem preview on their format's own page. Docked beside
@@ -1087,6 +1177,8 @@ into their own vault.
 
 - **Ctrl+K** is the quick switcher: type a few letters and jump to any
   channel, group, document, board, note, or conversation, or run a command.
+  **Ctrl+Shift+P** opens it too. While you are writing in a Document
+  Ctrl+K is Word's link key, so use Ctrl+Shift+P there.
   While a document is open it also runs the editor's commands by name:
   type "table", "heading 2" or "page break" and press Enter. Each command
   shows its key beside it, the selection stays where it was, and the text

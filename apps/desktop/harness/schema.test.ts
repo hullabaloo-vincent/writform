@@ -99,7 +99,8 @@ const merged = (a: Vocab, b: Vocab): Vocab => {
   const SHIPPED_4 =
     '{"nodes":{"heading":["art","artFacing","tabs"],"image":["crop","rot"],"paragraph":["art","artFacing","tabs"],"table":["align","ind"],"tableCell":["va"],"tableRow":["h","keep"]},"marks":{"caps":["v"],"letterSpacing":["pt"],"strike":["dbl"],"underline":["c","kind"]}}';
   check("level 4 is frozen as it shipped: a chapter's own art, tab stops, capitals, letter spacing, underline styles, a double line through, table rows, cells and place, and a picture's crop and turn", JSON.stringify(sorted(VOCAB[4])) === SHIPPED_4, JSON.stringify(sorted(VOCAB[4])));
-  check("level 5 so far: a chapter's hidden id", JSON.stringify(sorted(VOCAB[5])) === '{"nodes":{"heading":["cid"],"paragraph":["cid"]},"marks":{}}', JSON.stringify(sorted(VOCAB[5])));
+  // Level 5 shipped in 1.3.1: frozen too.
+  check("level 5 is frozen as it shipped: a chapter's hidden id", JSON.stringify(sorted(VOCAB[5])) === '{"nodes":{"heading":["cid"],"paragraph":["cid"]},"marks":{}}', JSON.stringify(sorted(VOCAB[5])));
   check("this build writes level 5", DOC_SCHEMA_LEVEL === 5);
 }
 

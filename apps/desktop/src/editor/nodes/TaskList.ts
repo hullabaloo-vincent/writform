@@ -10,7 +10,10 @@
 import { Extension, mergeAttributes, Node, type Editor } from "@tiptap/core";
 import type { Node as PmNode, NodeType } from "@tiptap/pm/model";
 
-import { markerAttr } from "../schema/sanitize";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+
+import { bulletAttr, markerAttr, ownBullet } from "../schema/sanitize";
 
 export const TaskList = Node.create({
   name: "taskList",
@@ -128,14 +131,49 @@ export const ListFormat = Extension.create({
         attributes: {
           marker: {
             default: null,
-            parseHTML: (el: HTMLElement) => markerAttr(el.getAttribute("data-marker")),
+            parseHTML: (el: HTMLElement) => bulletAttr(el.getAttribute("data-marker")),
             renderHTML: (attrs: { marker?: unknown }) => {
               const m = markerAttr(attrs.marker);
-              return m ? { "data-marker": m } : {};
+              if (m) return { "data-marker": m };
+              // The writer's own: the stylesheet draws what this says.
+              const own = ownBullet(attrs.marker);
+              return own ? { "data-marker": `ch:${own}`, style: `--wf-bullet: "${own.replace(/["\\]/g, "\\$&")}  "` } : {};
             },
           },
         },
       },
+    ];
+  },
+
+  // A legal list that starts past 1 ("4.", "4.1."): its numbers are drawn
+  // by a counter, which is told here where to begin. (The lists inside it
+  // carry its numbering on, each from 1.)
+  addProseMirrorPlugins() {
+    const starts = (doc: PmNode): DecorationSet => {
+      const decos: Decoration[] = [];
+      doc.descendants((node, pos) => {
+        if (node.type.name === "orderedList" && node.attrs.type === "legal") {
+          const start = Number(node.attrs.start);
+          if (Number.isInteger(start) && start > 1) decos.push(Decoration.node(pos, pos + node.nodeSize, { style: `counter-reset: wf-legal ${start - 1}` }));
+          return false;
+        }
+        return !node.isTextblock;
+      });
+      return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty;
+    };
+    return [
+      new Plugin<DecorationSet>({
+        key: new PluginKey("legalStart"),
+        state: {
+          init: (_config, state) => starts(state.doc),
+          apply: (tr, old) => (tr.docChanged ? starts(tr.doc) : old),
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state);
+          },
+        },
+      }),
     ];
   },
 });
@@ -177,7 +215,7 @@ export function toggleChecklist(editor: Editor): boolean {
 /** A bullet list with this marker (null: the usual bullets). In a checklist
  *  or a numbered list, that list becomes a bullet list. */
 export function setBulletMarker(editor: Editor, marker: string | null): boolean {
-  const value = markerAttr(marker);
+  const value = bulletAttr(marker);
   const { bulletList, listItem } = editor.state.schema.nodes;
   const { $from } = editor.state.selection;
   for (let depth = $from.depth; depth > 0; depth -= 1) {

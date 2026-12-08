@@ -403,6 +403,39 @@ export function stepIndent(editor: Editor, dir: 1 | -1): boolean {
     .run();
 }
 
+/**
+ * A hanging indent, a step deeper (1) or shallower (-1), as Word's Ctrl+T
+ * and Ctrl+Shift+T: the paragraph's lines after the first move in or out by
+ * a step and its first line stays where it is.
+ */
+export function stepHanging(editor: Editor, dir: 1 | -1): boolean {
+  return editor
+    .chain()
+    .focus()
+    .command(({ tr, state, dispatch }) => {
+      let changed = false;
+      for (const range of state.selection.ranges) {
+        state.doc.nodesBetween(range.$from.pos, range.$to.pos, (node, pos) => {
+          if (node.type.name !== "paragraph" && node.type.name !== "heading") return;
+          if (!("indL" in node.attrs) || !("indF" in node.attrs)) return;
+          const left = indentAttr(node.attrs.indL) ?? 0;
+          const first = firstIndentAttr(node.attrs.indF) ?? 0;
+          // Less of it only where the first line hangs out at all.
+          if (dir < 0 && first >= 0) return;
+          const by = dir > 0 ? INDENT_STEP : -Math.min(INDENT_STEP, -first, left);
+          const nextLeft = Math.max(0, Math.min(INDENT_MAX, roundPt(left + by)));
+          const moved = nextLeft - left;
+          if (moved === 0) return;
+          const nextFirst = roundPt(first - moved);
+          if (dispatch) tr.setNodeMarkup(pos, undefined, { ...node.attrs, indL: nextLeft || null, indF: nextFirst || null });
+          changed = true;
+        });
+      }
+      return changed;
+    })
+    .run();
+}
+
 export function setShade(editor: Editor, color: string | null): boolean {
   return setBlockAttrs(editor, { shade: color ? colorAttr(color) : null });
 }

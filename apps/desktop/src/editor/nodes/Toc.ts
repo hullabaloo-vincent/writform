@@ -145,6 +145,37 @@ export const Toc = Node.create({
   },
 });
 
+/** The table of contents a change of its levels is for: the one selected,
+ *  or the document's first. */
+export function tocAt(editor: Editor): { pos: number; depth: number } | null {
+  const { selection, doc } = editor.state;
+  const here = (selection as { node?: PmNode }).node;
+  if (here?.type.name === "toc") return { pos: selection.from, depth: tocDepth(here.attrs.depth) };
+  let found: { pos: number; depth: number } | null = null;
+  doc.descendants((node, pos) => {
+    if (found) return false;
+    if (node.type.name === "toc") found = { pos, depth: tocDepth(node.attrs.depth) };
+    return !node.isTextblock;
+  });
+  return found;
+}
+
+/** How many levels of heading that table of contents lists (1 to 6). */
+export function setTocDepth(editor: Editor, depth: number): boolean {
+  const toc = tocAt(editor);
+  const next = tocDepth(depth);
+  if (!toc || toc.depth === next) return false;
+  return editor
+    .chain()
+    .command(({ tr, dispatch }) => {
+      const node = tr.doc.nodeAt(toc.pos);
+      if (!node || node.type.name !== "toc") return false;
+      if (dispatch) tr.setNodeMarkup(toc.pos, undefined, { ...node.attrs, depth: next === TOC_DEPTH ? null : next });
+      return true;
+    })
+    .run();
+}
+
 /** Put a table of contents where the caret is (as a block of its own). */
 export function insertToc(editor: Editor, depth: number = TOC_DEPTH): boolean {
   return editor

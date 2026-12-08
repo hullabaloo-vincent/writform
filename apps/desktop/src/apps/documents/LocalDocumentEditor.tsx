@@ -25,6 +25,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Paginate, reflowPagination, type PageMapFor, type PageSpec } from "../../editor/Paginate";
 import { Toolbar } from "../../editor/RichEditor";
 import { PasteFormat } from "../../editor/format/paste";
+import { PictureDrop } from "../../editor/format/pictureDrop";
 import { RunShortcuts } from "../../editor/format/run";
 import { ViewingBar } from "../../editor/review/ChangesList";
 import { Suggesting } from "../../editor/review/Suggesting";
@@ -43,6 +44,7 @@ import type { FontInfo } from "../../fonts/css";
 import { fontKey, noteDocFont, readDocFontTable, replaceDocFont } from "../../fonts/docFonts";
 import { MissingFonts } from "../../fonts/ui/MissingFonts";
 import { useDocFonts } from "../../fonts/ui/useDocFonts";
+import { preparedUploader } from "../../lib/pictureFile";
 import { DEVICE_PICTURE_BYTES, uploadToDevice } from "../../lib/upload";
 import { docContentExtensions } from "../../editor/schema/content";
 import { DOC_SCHEMA_LEVEL } from "../../editor/schema/levels";
@@ -132,7 +134,7 @@ import type { PageSource } from "./goTo";
 import { ZoomControl } from "./shell/ZoomControl";
 import { ZoomFrame } from "./shell/ZoomFrame";
 import { PanelResizer } from "./shell/PanelResizer";
-import { bookExportItems, canDockPreview, EDITOR_PROPS, inputRulesFor, manuscriptVars, pasteRulesFor, showBlock, textLanguage, useBook, selectedPhrase, useCheckShortcut, useFindShortcut, type FindRequest, usePrintShortcut } from "./shell/hooks";
+import { bookExportItems, canDockPreview, EDITOR_PROPS, inputRulesFor, manuscriptVars, pasteRulesFor, showBlock, textLanguage, useBook, selectedPhrase, useCheckShortcut, useFindShortcut, type FindRequest, usePictureDrop, usePrintShortcut, useSaveShortcut } from "./shell/hooks";
 import { useReopenPosition } from "./shell/position";
 import { SyncStatus, type SaveIndicator } from "./shell/SyncStatus";
 import { withKeys } from "../../editor/commands/catalog";
@@ -254,6 +256,9 @@ function LocalEditorInner({
   // Whether formatting marks are shown (the switch is further down).
   const marksOnRef = useRef(localStorage.getItem("wf-doc-marks") === "on");
   const darkPaper = useDarkPaper((st) => st.dark);
+  // Where a picture added to the text goes, made ready first (a kind every
+  // export can carry, no heavier than this device keeps).
+  const pictureUpload = useMemo(() => preparedUploader(uploadToDevice(meta.id), DEVICE_PICTURE_BYTES), [meta.id]);
 
   const extensions = useMemo(
     () => [
@@ -313,6 +318,8 @@ function LocalEditorInner({
       RunShortcuts.configure({ shortcuts: format === "none", context: () => docStyles.formatRef.current }),
       // Pastes from Word and the web are tidied into this document's terms.
       ...(format === "none" ? [PasteFormat.configure({ level: () => DOC_SCHEMA_LEVEL })] : []),
+      // Pictures pasted into the text and dropped onto it.
+      PictureDrop.configure({ upload: pictureUpload }),
       Collaboration.configure({ document: provider!.doc }),
     ],
     // Keyed remount on id/format change; provider is stable while mounted.
@@ -483,7 +490,15 @@ function LocalEditorInner({
     ];
   }, [editor, meta.title, meta.format, docSettings, docStyles.overrides, bookRef, tracked]);
 
-  useAutoRevisions(editor, (json) => saveLocalVersion(meta.id, json));
+  const keepVersion = useAutoRevisions(editor, (json) => saveLocalVersion(meta.id, json));
+  // ⌘S: what is waiting is written to this device now, and a version is kept.
+  const [savePulse, setSavePulse] = useState(0);
+  const saveNow = useCallback(() => {
+    void provider?.flush();
+    keepVersion();
+    setSavePulse((n) => n + 1);
+  }, [provider, keepVersion]);
+  useSaveShortcut(saveNow);
   useDocCard({ doc: provider!.doc, format, canWrite: true, upload: imageUploader, send: null });
   const phone = useIsPhone();
 
@@ -534,6 +549,7 @@ function LocalEditorInner({
   }, []);
 
   useFindShortcut(editor, openFind);
+  usePictureDrop(editor);
   // F7 opens the Check panel, and closes it.
   useCheckShortcut(() => setPanel(panel === "check" ? "none" : "check"));
 
@@ -555,6 +571,7 @@ function LocalEditorInner({
   // What this room can do when asked by name: the editor's commands are in
   // the command palette (⌘K) for as long as the document is open.
   const shellActions: ShellActions = {
+    save: saveNow,
     find: (replace) => {
       if (editor) openFind(replace, selectedPhrase(editor));
     },
@@ -682,6 +699,7 @@ function LocalEditorInner({
         <SyncStatus
           state={indicator}
           where="device"
+          pulse={savePulse}
           actions={[
             { label: "Try Again", primary: true, run: () => void provider.retry() },
             {
@@ -877,6 +895,7 @@ function LocalEditorInner({
           state={indicator}
           where="device"
           floating
+          pulse={savePulse}
           actions={[{ label: "Try Again", primary: true, run: () => void provider.retry() }]}
         />
       )}
@@ -901,7 +920,7 @@ function LocalEditorInner({
               editor={editor}
               settings={docSettings}
               onPatchSettings={(patch) => updateDocSettings(provider.doc, patch)}
-              uploadImage={imageUploader}
+              uploadImage={pictureUpload}
               showMarks={showMarks}
               onToggleMarks={toggleMarks}
               fontTable={fontTable}
@@ -951,7 +970,7 @@ function LocalEditorInner({
               richBlocks={meta.format === "none"}
               typography={meta.format === "none"}
               manuscript={meta.format === "manuscript"}
-              allowImages={false}
+              uploadImage={pictureUpload}
               leading={
                 FORMAT_SPECS[meta.format] ? <ElementSelect editor={editor} format={meta.format} /> : undefined
               }

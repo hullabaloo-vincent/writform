@@ -43,6 +43,7 @@ import { fontIdForWordName, type FontLookup } from "../../fonts/docx";
 import { isFontId } from "../../fonts/ids";
 import { systemFonts } from "../../fonts/store";
 import { colorAttr, cssLengthToPt, roundPt, sizeAttr, toHexColor, vscriptAttr } from "../schema/sanitize";
+import { PICTURE_PLACED } from "./pictureDrop";
 
 interface Inherited {
   font: string | null;
@@ -432,7 +433,8 @@ export const PasteFormat = Extension.create<PasteFormatOptions>({
             const theirs = !!sync?.isChangeOrigin && !sync.isUndoRedoOperation;
             // (Nor is the editor's own tidying after an edit — the empty
             // paragraph it keeps at the end of a document — the writer's.)
-            const tidying = !!tr.getMeta("appendedTransaction");
+            // (Or a picture of the paste arriving, once it is stored.)
+            const tidying = !!tr.getMeta("appendedTransaction") || !!tr.getMeta(PICTURE_PLACED);
             if (!theirs && !tidying) return null;
             const from = tr.mapping.map(value.from, -1);
             const to = tr.mapping.map(value.to, 1);

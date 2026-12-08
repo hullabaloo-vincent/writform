@@ -22,7 +22,7 @@ import { tocDepth } from "../../editor/nodes/Toc";
 import { parseRevs, revOf, type NodeRevs, type Rev } from "../../editor/review/TrackMarks";
 import { linesAttr, parseCols } from "../../editor/tables/Table";
 import { XML_HEAD, xmlEscape } from "../../apps/documents/ooxml";
-import { BORDER_PAD_X, BORDER_PAD_Y, capsAttr, letterSpacingAttr, parseTabs, underlineKindAttr, type UnderlineKind, type TabKind, type TabLeader, type TabStop, colorAttr, firstIndentAttr, indentAttr, lineAtAttr, lineRuleAttr, MARKER_GLYPH, markerAttr, parseBorder, parseSection, sizeAttr, vscriptAttr, type BulletMarker, type SectionProps, type VScript, cellEdges, imageBorder, imageRound, cellVAlign, rowHeight, rowKeep, tableAlign, tableIndent, viewOf, type NoteFormat } from "../../editor/schema/sanitize";
+import { BORDER_PAD_X, BORDER_PAD_Y, capsAttr, letterSpacingAttr, parseTabs, underlineKindAttr, type UnderlineKind, type TabKind, type TabLeader, type TabStop, colorAttr, firstIndentAttr, indentAttr, lineAtAttr, lineRuleAttr, MARKER_GLYPH, markerAttr, ownBullet, parseBorder, parseSection, sizeAttr, vscriptAttr, type BulletMarker, type SectionProps, type VScript, cellEdges, imageBorder, imageRound, cellVAlign, rowHeight, rowKeep, tableAlign, tableIndent, viewOf, type NoteFormat } from "../../editor/schema/sanitize";
 import {
   BODY_AFTER,
   BODY_LINE,
@@ -713,16 +713,18 @@ class Writer {
    *  they stand (with their pages, when the caller knew them). */
   private toc(node: JSONContent): string {
     const depth = tocDepth(node.attrs?.depth);
+    // (\n: no page numbers.)
+    const numbers = (this.opts.settings ?? DEFAULT_SETTINGS).tocNumbers;
     const begin =
       '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-      `<w:r><w:instrText xml:space="preserve"> TOC \\o "1-${depth}" \\h \\z \\u </w:instrText></w:r>` +
+      `<w:r><w:instrText xml:space="preserve"> TOC \\o "1-${depth}" ${numbers ? "" : "\\n "}\\h \\z \\u </w:instrText></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
     const end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-    const entries = this.outline.map((e, i) => ({ ...e, page: this.opts.tocPages?.[i] ?? "" })).filter((e) => e.level <= depth);
+    const entries = this.outline.map((e, i) => ({ ...e, page: numbers ? (this.opts.tocPages?.[i] ?? "") : "" })).filter((e) => e.level <= depth);
     if (!entries.length) {
       return `<w:p>${begin}<w:r><w:t xml:space="preserve">Headings you add will be listed here.</w:t></w:r>${end}</w:p>`;
     }
-    const tabs = `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${this.textWidth}"/></w:tabs>`;
+    const tabs = numbers ? `<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${this.textWidth}"/></w:tabs>` : undefined;
     return entries
       .map(
         (e, i) =>
@@ -762,13 +764,15 @@ class Writer {
   private bulletNums = new Map<string, number>();
 
   /** Bulleted lists of one kind share a definition (bullets don't count). */
-  private bullets(marker: BulletMarker | null): number {
-    const key = marker ?? "";
+  private bullets(marker: BulletMarker | null, own: string | null = null): number {
+    const key = own ? `ch:${own}` : (marker ?? "");
     let num = this.bulletNums.get(key);
     if (!num) {
       num = this.newNum(
         Array.from({ length: 9 }, (_, i) =>
-          marker
+          own
+            ? this.level(i, "bullet", own, 1)
+            : marker
             ? this.level(i, "bullet", MARKER_GLYPH[marker], 1, marker === "check" || marker === "arrow" ? SYMBOL_FONT : undefined)
             : this.level(i, "bullet", BULLETS[i % BULLETS.length], 1),
         ),
@@ -830,12 +834,12 @@ class Writer {
     const type = typeof node.attrs?.type === "string" ? node.attrs.type : null;
     const isLegal = isOrdered && (type === LEGAL || (type === null && legalNum !== undefined));
     const numId = isLegal
-      ? (legalNum ?? this.legal(ilvl, 1))
+      ? (legalNum ?? this.legal(ilvl, node.attrs?.start))
       : isOrdered
         ? this.numbered(ilvl, type, node.attrs?.start)
         : isTasks
           ? 0
-          : this.bullets(markerAttr(node.attrs?.marker));
+          : this.bullets(markerAttr(node.attrs?.marker), ownBullet(node.attrs?.marker));
     let out = "";
     for (const item of node.content ?? []) {
       let first = true;

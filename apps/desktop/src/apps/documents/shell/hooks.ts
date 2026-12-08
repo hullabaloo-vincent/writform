@@ -5,8 +5,12 @@ import type * as Y from "yjs";
 import { onBookChange, readBook, type Book } from "../../../book/model/bookMap";
 import { bookFont, isCatalogBookFont } from "../../../book/fonts/registry";
 import { blockOffsets } from "../../../book/model/structure";
+import { openFormatNow } from "../../../editor/commands/catalog";
+import { insertPictures, NOT_A_PICTURE, showDropPlace } from "../../../editor/format/pictureDrop";
 import { showRange } from "../../../editor/ui/reveal";
-import { normalizeAttachmentSrc } from "../../../lib/backend";
+import { backend, isCmdError, normalizeAttachmentSrc } from "../../../lib/backend";
+import { looksLikePicture } from "../../../lib/pictureFile";
+import { toast, toastError } from "../../../platform/toast";
 import type { BookExportKind } from "../../../book/ui/ExportBookDialog";
 import type { DocProvider, SyncState } from "../collab";
 import type { ExportItem } from "./ExportMenu";
@@ -164,8 +168,13 @@ export function useFindShortcut(editor: Editor | null, open: (replace: boolean, 
   useEffect(() => {
     const mac = /Mac|iPhone|iPad/.test(navigator.platform);
     const onKey = (e: KeyboardEvent) => {
+      // (The text had the key first, and may have taken it: in a Document
+      // ⌥⌘F is Word's footnote.)
+      if (e.defaultPrevented) return;
       const f = e.code === "KeyF" || e.key.toLowerCase() === "f";
-      const replace = mac ? e.metaKey && e.altKey && f : e.ctrlKey && !e.altKey && e.key.toLowerCase() === "h";
+      // In a Document, Replace is Ctrl+H on a Mac too, as in Word there.
+      const ctrlH = e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "h";
+      const replace = mac && openFormatNow() !== "none" ? e.metaKey && e.altKey && f : ctrlH;
       const find = (e.metaKey || e.ctrlKey) && !e.altKey && f;
       if (!find && !replace) return;
       e.preventDefault();
@@ -195,6 +204,26 @@ export function useCheckShortcut(toggle: () => void) {
 }
 
 /** ⌘P / Ctrl+P prints the document instead of the app's window. */
+/**
+ * ⌘S. The words are saved as they are written, so there is nothing to
+ * wait for: the key sends or stores what is still waiting, keeps a version
+ * if the text changed, and the indicator says "Saved". The key is always
+ * taken (in a browser it would offer to save the page), with nothing to do
+ * for someone who can only read.
+ */
+export function useSaveShortcut(save: (() => void) | null) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = e.code === "KeyS" || e.key.toLowerCase() === "s";
+      if (!s || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      if (!e.repeat) save?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [save]);
+}
+
 export function usePrintShortcut(enabled: boolean, open: () => void) {
   useEffect(() => {
     if (!enabled) return;
@@ -207,6 +236,79 @@ export function usePrintShortcut(enabled: boolean, open: () => void) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [enabled, open]);
+}
+
+/**
+ * Picture files dropped on the text from the system's files, in the desktop
+ * app. (There the system's drag never reaches the page: the app is handed
+ * the files' paths and where they were let go, and the bytes are read back
+ * through the core. In a browser the editor takes the drop itself.)
+ */
+export function usePictureDrop(editor: Editor | null) {
+  useEffect(() => {
+    if (!editor || !("__TAURI_INTERNALS__" in window)) return;
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    // The place is given in the screen's own pixels.
+    const point = (p: { x: number; y: number }) => {
+      const k = window.devicePixelRatio || 1;
+      return { left: p.x / k, top: p.y / k };
+    };
+    /** Where in the text a point is. Null when it isn't over the document
+     *  at all (a panel, a dialog, the ribbon). */
+    const placeAt = (p: { x: number; y: number }): number | null => {
+      const at = point(p);
+      const under = document.elementFromPoint(at.left, at.top);
+      if (!under || !under.closest(".wf-doc-scroll")) return null;
+      return editor.view.posAtCoords(at)?.pos ?? editor.state.selection.from;
+    };
+    const drop = async (paths: string[], at: number) => {
+      const files: File[] = [];
+      let others = 0;
+      for (const path of paths) {
+        const name = path.replace(/^.*[\\/]/, "");
+        if (!looksLikePicture(name)) {
+          others += 1;
+          continue;
+        }
+        try {
+          const { data_base64 } = await backend.readDroppedFile(path);
+          const binary = atob(data_base64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+          files.push(new File([bytes], name));
+        } catch (e) {
+          toastError(isCmdError(e) ? e.message : "That file couldn’t be read.");
+        }
+      }
+      if (others > 0) toast(NOT_A_PICTURE, "info");
+      if (files.length && !editor.isDestroyed) insertPictures(editor.view, files, Math.min(at, editor.state.doc.content.size), true);
+    };
+    void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) =>
+      getCurrentWebview()
+        .onDragDropEvent((event) => {
+          if (editor.isDestroyed) return;
+          const payload = event.payload;
+          if (!editor.isEditable || payload.type === "leave") {
+            showDropPlace(editor.view, null);
+            return;
+          }
+          const at = placeAt(payload.position);
+          if (payload.type === "drop") {
+            showDropPlace(editor.view, null);
+            if (at !== null) void drop(payload.paths, at);
+          } else showDropPlace(editor.view, at);
+        })
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisten = fn;
+        }),
+    );
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [editor]);
 }
 
 /** What opening find asks of the bar. `n` changes with every request. */

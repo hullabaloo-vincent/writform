@@ -148,9 +148,7 @@ const LEVEL_4: Vocab = {
  *  editor/nodes/ChapterId.ts), which the story plan ties cards and events
  *  to.
  *
- *  Not released yet: until a version ships with it, later vocabulary may
- *  still join this table. From that release on it is frozen and what comes
- *  after takes level 6. */
+ *  Shipped in 1.3.1 and frozen. What comes after takes level 6. */
 const LEVEL_5: Vocab = {
   nodes: {
     paragraph: ["cid"],

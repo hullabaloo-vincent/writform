@@ -500,7 +500,11 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
         const hung = Math.min(LIST_HANG * 0.4, b.size * 0.5);
         const base = head.baseline ?? 0;
         if (b.marker) {
-          const marker = composer.setLine(b.marker, { ...style, ...(b.color ? { color: b.color } : {}) });
+          // (A bullet of the writer's own may be a character the text's
+          // face lacks: it is set in the first face that has it.)
+          const own = style.family;
+          const family = faces.covers(faces.face(own, "regular"), b.marker) ? own : (tryFamilies(own).find((f) => faces.has(f) && faces.covers(faces.face(f, "regular"), b.marker!)) ?? own);
+          const marker = composer.setLine(b.marker, { ...style, family, ...(b.color ? { color: b.color } : {}) });
           // (Marked as the item's label, which a tagged PDF tells from its words.)
           const label = place(marker.items, b.left - hung - marker.width, base).map((it): DLItem => (it.t === "text" ? { ...it, lbl: true } : it));
           rows[0] = { ...head, items: [...label, ...head.items] };
@@ -919,8 +923,8 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
     const style: TextStyle = { family: b.family, size: b.size };
     const face = faces.face(b.family, "regular");
     const baseline = (b.leading - (faces.ascent(face) + faces.descent(face)) * b.size) / 2 + faces.ascent(face) * b.size;
-    // Room for the widest page number there could be.
-    const numberW = composer.setLine("000", style).width;
+    // Room for the widest page number there could be (none: the headings alone).
+    const numberW = b.plain ? 0 : composer.setLine("000", style).width;
     const dotLine = composer.setLine(".", style);
     const dot = dotLine.width || b.size * 0.25;
     // (To a reader of a tagged PDF the dots are decoration, said so here:
@@ -934,7 +938,7 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
       const set = composer.setParagraph({
         runs: [{ text: entry.title, ...(entry.level === 1 ? { bold: true } : {}) }],
         style,
-        width: Math.max(48, width - indent - numberW - b.size),
+        width: Math.max(48, width - indent - (b.plain ? 0 : numberW + b.size)),
         align: "left",
         firstFit: true,
       });
@@ -949,7 +953,7 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
         }
         const mine = (these: DLItem[]): DLItem[] => (link === undefined ? these : these.map((it): DLItem => (it.t === "text" ? { ...it, s: link } : it)));
         const items: DLItem[] = mine(place(line.items, b.left + indent, baseline));
-        if (i === set.lines.length - 1) {
+        if (i === set.lines.length - 1 && !b.plain) {
           const folio = folios?.get(entry.id) ?? "";
           const right = b.left + width;
           // Dots from the title to the number, on a common grid so the

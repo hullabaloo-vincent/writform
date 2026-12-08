@@ -99,6 +99,8 @@ export interface DocSettings extends Record<SlotKey, string> {
   hyphenate: boolean;
   /** Number the lines down the left margin (restarting on each page). */
   lineNumbers: boolean;
+  /** A table of contents gives each heading's page (with dots up to it). */
+  tocNumbers: boolean;
   /** How far apart the tab stops a paragraph doesn't set itself are,
    *  inches (Word's "default tab stops"). */
   tabStop: number;
@@ -151,6 +153,7 @@ export const DEFAULT_SETTINGS: DocSettings = {
   firstIndent: null,
   hyphenate: false,
   lineNumbers: false,
+  tocNumbers: true,
   tabStop: 0.5,
   fnFormat: "1",
   enFormat: "i",
@@ -255,6 +258,7 @@ export function settingsFrom(get: (key: string) => unknown): DocSettings {
     firstIndent: numOrNull(get("firstIndent"), 0.05, 2),
     hyphenate: bool(get("hyphenate"), d.hyphenate),
     lineNumbers: bool(get("lineNumbers"), d.lineNumbers),
+    tocNumbers: bool(get("tocNumbers"), d.tocNumbers),
     tabStop: num(get("tabStop"), 0.1, 2, d.tabStop),
     fnFormat: noteFormat(get("fnFormat"), d.fnFormat),
     enFormat: noteFormat(get("enFormat"), d.enFormat),
@@ -434,4 +438,4 @@ export function bodyLook(s: Pick<DocSettings, "bodyFont" | "bodySize" | "bodyLin
 
 /** The parts of the inspector (DocSettingsPanel) something else can ask for
  *  by name: "Custom margins…" in the ribbon opens it at Margins. */
-export type SetupSection = "paper" | "margins" | "header" | "body" | "indents" | "details" | "here";
+export type SetupSection = "paper" | "margins" | "header" | "body" | "indents" | "details" | "here" | "font";

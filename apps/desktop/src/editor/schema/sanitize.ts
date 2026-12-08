@@ -167,6 +167,33 @@ export type BulletMarker = (typeof BULLET_MARKERS)[number];
 export const markerAttr = (v: unknown): BulletMarker | null =>
   typeof v === "string" && (BULLET_MARKERS as readonly string[]).includes(v) ? (v as BulletMarker) : null;
 
+/**
+ * A bullet of the writer's own: one character, kept in the same attribute
+ * as "ch:" and the character ("ch:★"). An app from before these draws the
+ * usual bullet for it and leaves the value as it is.
+ */
+export function ownBullet(v: unknown): string | null {
+  if (typeof v !== "string" || v.slice(0, 3) !== "ch:") return null;
+  const chars = Array.from(v.slice(3));
+  // (One character, which may say whether it is drawn as text or as a picture.)
+  if (chars.length < 1 || chars.length > 2 || (chars.length === 2 && chars[1] !== "\ufe0e" && chars[1] !== "\ufe0f")) return null;
+  // (Not a blank, a control, a joiner or a mark with nothing to sit on.)
+  const cp = chars[0].codePointAt(0) ?? 0;
+  const within = (from: number, to: number) => cp >= from && cp <= to;
+  if (/\s/.test(chars[0]) || cp < 0x20 || within(0x7f, 0x9f) || within(0x300, 0x36f) || within(0x200b, 0x200f) || within(0x2028, 0x202f) || within(0x2060, 0x206f) || within(0xfe00, 0xfe0f) || cp === 0xfeff) return null;
+  return chars.join("");
+}
+/** What is typed into "Your own bullet", as the attribute keeps it (null:
+ *  nothing that can be one). */
+export function ownBulletValue(typed: string): string | null {
+  const first = Array.from(typed.trim())[0];
+  const value = first ? `ch:${first}` : "";
+  return ownBullet(value) !== null ? value : null;
+}
+/** A bullet list's `marker` as it may be kept: one of the named ones, or
+ *  the writer's own. */
+export const bulletAttr = (v: unknown): string | null => markerAttr(v) ?? (ownBullet(v) !== null ? (v as string) : null);
+
 /** The character each marker prints. */
 export const MARKER_GLYPH: Record<BulletMarker, string> = {
   disc: "•",

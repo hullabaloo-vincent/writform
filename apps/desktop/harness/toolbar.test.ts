@@ -19,6 +19,7 @@ import { placeOver, placeUnder } from "../src/editor/ui/bubblePlace";
 import { SelectionBubble } from "../src/editor/ui/SelectionBubble";
 import { useSelectionMenu } from "../src/editor/ui/selectionMenu";
 import { withKeys } from "../src/editor/commands/catalog";
+import { usePainter } from "../src/editor/format/painter";
 
 const g = globalThis as unknown as Record<string, unknown>;
 g.IS_REACT_ACT_ENVIRONMENT = true;
@@ -98,11 +99,48 @@ const marksAt = (editor: Editor, pos: number) => (editor.state.doc.nodeAt(pos)?.
   const homeCount = row().length;
   check("Home is a short row: the everyday controls only", homeCount <= 20, `${homeCount} controls`);
   check("…bold, italic, underline, colour, highlight, lists, alignment and spacing among them", ["Bold", "Italic", "Underline", "Text color", "Highlight", "Bulleted list", "Numbered list", "Alignment", "Line and paragraph spacing", "Undo"].every((n) => !!named(n)), ["Bold", "Italic", "Underline", "Text color", "Highlight", "Bulleted list", "Numbered list", "Alignment", "Line and paragraph spacing", "Undo"].filter((n) => !named(n)).join());
-  check("…and the occasional ones are not in the row", ["Strikethrough", "Subscript", "Superscript", "Inline code", "Change case", "Clear formatting", "Sort", "Show paragraph marks", "Shading", "Borders", "Format painter", "Larger", "Smaller", "Justify"].every((n) => !named(n)));
+  check("…and the occasional ones are not in the row", ["Strikethrough", "Subscript", "Superscript", "Inline code", "Change case", "Clear formatting", "Sort", "Show paragraph marks", "Shading", "Borders", "Larger", "Smaller", "Justify"].every((n) => !named(n)));
+
+  // The format painter: a button of its own, beside Undo.
+  {
+    const brush = () => named("Format painter")!;
+    const click = (detail: number) => act(async () => void brush().dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail })));
+    /** Select with the pointer, as a hand with the brush in it does. */
+    const sweep = async (from: number, to: number) => {
+      await act(async () => select(editor, from, to));
+      await act(async () => {
+        editor.view.dom.dispatchEvent(new window.Event("pointerup", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    };
+    check("the format painter is a button in the row", !!brush() && brush().getAttribute("aria-pressed") === "false" && (brush().getAttribute("title") ?? "").includes("Ctrl+Shift+C"), brush()?.getAttribute("title") ?? "none");
+    await act(async () => void editor.chain().setTextSelection({ from: 1, to: 6 }).setBold().run());
+    await click(1);
+    check("a click picks the formatting up", brush().getAttribute("aria-pressed") === "true" && usePainter.getState().paint?.marks.map((m) => m.type.name).join() === "bold" && editor.view.dom.classList.contains("wf-painting"));
+    await sweep(7, 12);
+    check("the next words selected are painted, once", marksAt(editor, 8).includes("bold") && brush().getAttribute("aria-pressed") === "false" && !editor.view.dom.classList.contains("wf-painting"));
+    await sweep(13, 15);
+    check("and the brush is down again", !marksAt(editor, 14).includes("bold"));
+    await act(async () => select(editor, 1, 6));
+    await click(1);
+    await click(2);
+    check("a double click keeps it in hand", usePainter.getState().sticky && brush().getAttribute("aria-pressed") === "true");
+    await sweep(13, 15);
+    await sweep(16, 18);
+    check("so it paints one place after another", marksAt(editor, 14).includes("bold") && marksAt(editor, 17).includes("bold") && brush().getAttribute("aria-pressed") === "true");
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    check("until Escape puts it down", !usePainter.getState().paint && brush().getAttribute("aria-pressed") === "false");
+    await click(1);
+    await click(1);
+    check("a second click puts it down too", !usePainter.getState().paint);
+    check("what it carried is still there for the paste key", usePainter.getState().held?.marks.map((m) => m.type.name).join() === "bold");
+    await act(async () => void editor.chain().setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 }).unsetBold().run());
+    await act(async () => select(editor, 1, 6));
+  }
 
   // More text formatting: everything that left the row is here, and works.
   await act(async () => void press(named("More text formatting")!));
-  check("“More text formatting” holds them", ["Strikethrough", "Subscript", "Superscript", "Inline code", "Larger", "Smaller", "UPPERCASE", "Copy formatting", "Clear formatting"].every((n) => !!item(n)), ["Strikethrough", "Subscript", "Superscript", "Inline code", "Larger", "Smaller", "UPPERCASE", "Copy formatting", "Clear formatting"].filter((n) => !item(n)).join());
+  check("“More text formatting” holds them", ["Strikethrough", "Subscript", "Superscript", "Inline code", "Larger", "Smaller", "UPPERCASE", "Clear formatting"].every((n) => !!item(n)), ["Strikethrough", "Subscript", "Superscript", "Inline code", "Larger", "Smaller", "UPPERCASE", "Clear formatting"].filter((n) => !item(n)).join());
   await act(async () => void press(item("Strikethrough")!));
   check("…one click applies it to the selection, and the menu goes", marksAt(editor, 2).includes("strike") && panels().length === 0);
   check("…and “More” is lit while something in it is on", named("More text formatting")?.classList.contains("active") === true);

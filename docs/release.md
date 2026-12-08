@@ -26,12 +26,11 @@ Rules:
   shipped level N, add `LEVEL_{N+1}`, put it in `VOCAB`, and raise **both**
   constants to N+1 in the same commit.
 - While a level is unreleased, later work may keep adding to it. **Levels
-  2, 3 and 4 shipped (in 1.1.0, 1.1.2 and 1.2.1) and are frozen** (harness
-  checks hold them to what they were). Level 5 is open now: it holds a
-  chapter's hidden id on its heading (`cid`), which the story plan ties its
-  cards and events to. **The release that first ships level 5 freezes it**.
-  After it, anything new takes level 6. That release raises the level, so
-  it is a "server first" release (see 2).
+  2, 3, 4 and 5 shipped (in 1.1.0, 1.1.2, 1.2.1 and 1.3.1) and are frozen**
+  (harness checks hold them to what they were). Level 5 holds a chapter's
+  hidden id on its heading (`cid`), which the story plan ties its cards
+  and events to. Anything new takes level 6. The release that first ships
+  a new level raises the level, so it is a "server first" release (see 2).
 - New attributes default to `null`; values are primitives; lengths are
   points; colors `#rrggbb`. Read them through `editor/schema/sanitize.ts`.
 

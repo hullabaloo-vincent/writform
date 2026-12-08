@@ -13,7 +13,7 @@ import { createRoot } from "react-dom/client";
 import { bodyLook, DEFAULT_SETTINGS } from "../src/apps/documents/docSettings";
 import { formatKeymap } from "../src/apps/documents/formats/FormatKeymap";
 import { useDocZoom } from "../src/apps/documents/shell/zoom";
-import { EDITOR_COMMANDS, keyCaps, keyLabel, keysOf, offered } from "../src/editor/commands/catalog";
+import { EDITOR_COMMANDS, keyCaps, keyLabel, keysFor, keysOf, offered } from "../src/editor/commands/catalog";
 import { CommandKeys } from "../src/editor/commands/CommandKeys";
 import { canRun, runCommand, RUNNABLE, RUNNERS, type CommandCtx } from "../src/editor/commands/run";
 import { useEditorCommands } from "../src/editor/commands/useEditorCommands";
@@ -83,7 +83,7 @@ const editorWith = (content: JSONContent[]): Editor =>
   check("every command that can be run has something to run", noRunner.length === 0, noRunner.join(" "));
   const noRow = Object.keys(RUNNERS).filter((id) => !RUNNABLE.some((row) => row.id === id));
   check("and nothing runs that is not in the list", noRow.length === 0, noRow.join(" "));
-  check("the sheet's reminders are not commands", EDITOR_COMMANDS.some((row) => row.sheet) && EDITOR_COMMANDS.filter((row) => row.sheet).every((row) => !!row.keys && !RUNNERS[row.id]));
+  check("the sheet's reminders are not commands", EDITOR_COMMANDS.some((row) => row.sheet) && EDITOR_COMMANDS.filter((row) => row.sheet).every((row) => !!row.keys && !row.word && !RUNNERS[row.id]));
   check("a row says which kinds of document have it", offered(EDITOR_COMMANDS.find((r) => r.id === "doc.table")!, "none", 2) && !offered(EDITOR_COMMANDS.find((r) => r.id === "doc.table")!, "screenplay", 3) && !offered(EDITOR_COMMANDS.find((r) => r.id === "doc.table")!, "none", 1));
 }
 
@@ -94,7 +94,8 @@ check("and elsewhere", JSON.stringify(keyCaps("Mod-Shift-l", false)) === JSON.st
 check("whatever order it was written in", keyLabel("Shift-Mod-z", false) === "Ctrl+Shift+Z" && keyLabel("Alt-Mod-f", true) === "⌥⌘F");
 check("a hyphen is a key too", JSON.stringify(keyCaps("Mod--", false)) === JSON.stringify(["Ctrl", "-"]) && keyLabel("Mod-Shift--", true) === "⇧⌘-");
 check("arrows and named keys read as themselves", keyLabel("Alt-ArrowUp", true) === "⌥↑" && keyLabel("F7", false) === "F7" && keyLabel("Shift-Enter", false) === "Shift+Enter");
-check("a row with one key for a Mac and another elsewhere", keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.replace")!, true) === "Alt-Mod-f" && keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.replace")!, false) === "Ctrl-h");
+check("a row with one key for a Mac and another elsewhere", keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.replace")!, true, "manuscript") === "Alt-Mod-f" && keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.replace")!, false, "manuscript") === "Ctrl-h");
+check("in a Document a row's key is Word's (see wordkeys.test.ts)", keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.replace")!, true) === "Ctrl-h" && keysOf(EDITOR_COMMANDS.find((r) => r.id === "doc.align.center")!, false) === "Mod-e");
 
 // ------------------------------------------------------------ every key written down works
 
@@ -124,7 +125,7 @@ const press = (e: Editor, pmKey: string): boolean => {
 };
 
 {
-  const inText = RUNNABLE.filter((row) => row.keys && row.on !== "window" && offered(row, "none", 3));
+  const inText = RUNNABLE.filter((row) => keysFor(row, "none", false, false).length > 0 && row.on !== "window" && offered(row, "none", 3));
   const dead: string[] = [];
   for (const row of inText) {
     const e = editorWith([p("One two three."), p("Four five six.")]);
@@ -146,7 +147,10 @@ const press = (e: Editor, pmKey: string): boolean => {
       // (From the second paragraph: the first has nowhere higher to go.)
       e.commands.setTextSelection(18);
     }
-    if (!press(e, keysOf(row, false)!)) dead.push(`${row.id} (${keysOf(row, false)})`);
+    // (As the desktop app has them. Every key of a row that has two is
+    // pressed in wordkeys.test.ts: here, the one the list shows first.)
+    const key = keysOf(row, false, "none", false)!;
+    if (!press(e, key)) dead.push(`${row.id} (${key})`);
     e.destroy();
   }
   check(`every key the list gives for a command in the text is a key that works (${inText.length})`, dead.length === 0, dead.join(", "));
@@ -162,7 +166,7 @@ const press = (e: Editor, pmKey: string): boolean => {
     const before = JSON.stringify(a.getJSON());
     a.commands.setTextSelection({ from: 5, to: 8 });
     b.commands.setTextSelection({ from: 5, to: 8 });
-    press(a, keysOf(row, false)!);
+    press(a, keysOf(row, false, "none", false)!);
     runCommand(id, b, ctx);
     if (JSON.stringify(a.getJSON()) !== JSON.stringify(b.getJSON())) differs.push(id);
     if (JSON.stringify(b.getJSON()) === before) inert.push(id);
@@ -217,7 +221,7 @@ const press = (e: Editor, pmKey: string): boolean => {
   await act(async () => root.render(createElement(Room, { editor: e, readonly: false })));
   const listed = usePlatform.getState().commands;
   check("an open document puts its commands in the palette", RUNNABLE.every((row) => !!listed[row.id]) && listed["doc.bold"].appId === "documents");
-  check("each with its key as people read it", listed["doc.bold"].keybinding === "Ctrl+B" && listed["doc.align.justify"].keybinding === "Ctrl+Shift+J" && listed["doc.table"].keybinding === undefined);
+  check("each with its key as people read it", listed["doc.bold"].keybinding === "Ctrl+B" && listed["doc.align.justify"].keybinding === "Ctrl+J" && listed["doc.link"].keybinding === "Ctrl+K" && listed["doc.table"].keybinding === undefined);
 
   const key = (k: string, more: KeyboardEventInit = {}) => act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...more })));
   const rows = () => [...paletteHost.querySelectorAll("li")].map((li) => li.textContent ?? "");

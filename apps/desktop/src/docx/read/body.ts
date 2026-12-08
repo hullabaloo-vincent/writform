@@ -203,6 +203,8 @@ export class BodyReader {
   notes: { foot: Map<string, XNode>; end: Map<string, XNode> } | null = null;
   /** Zip paths of the pictures used, by the index `image` inlines carry. */
   media: string[] = [];
+  /** A table of contents here asks for no page numbers. */
+  tocPlain = false;
   counts: BodyCounts = { notes: 0, tables: 0, textBoxes: 0, tracked: 0, contents: 0, equations: 0, linkedImages: 0, shapes: 0 };
   /** Keep tracked changes as changes (else they are read as accepted:
    *  insertions as plain text, deletions not at all). */
@@ -539,6 +541,9 @@ export class BodyReader {
         field.hide = true;
         this.counts.contents += 1;
         const levels = /\\o\s+"?\d\s*-\s*(\d)/.exec(instr);
+        // (\n: without page numbers. With a range, for some levels only:
+        // read as for all of them.)
+        if (/\\n(?![a-z])/i.test(instr)) this.tocPlain = true;
         tocs.push({ t: "toc", depth: levels ? Math.min(6, Math.max(1, Number(levels[1]))) : 3 });
       }
       const kept = this.keepFields ? KEPT_FIELDS.exec(instr) : null;

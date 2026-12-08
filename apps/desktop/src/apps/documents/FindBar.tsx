@@ -9,7 +9,7 @@ import { showRange } from "../../editor/ui/reveal";
 import { toast } from "../../platform/toast";
 import { findInDoc as findInWhole, replaceOne, replacementFor, type FindOptions, type Match } from "./find/findInDoc";
 import type { FindRequest } from "./shell/hooks";
-import { withKeys, isMacLike } from "../../editor/commands/catalog";
+import { openFormatNow, titleFor, withKeys } from "../../editor/commands/catalog";
 
 /** Find in what can be seen: while one chapter is shown, only in it. */
 function findHere(state: EditorState, query: string, opts: FindOptions, limit?: number): ReturnType<typeof findInWhole> {
@@ -197,15 +197,18 @@ export function FindBar({
   );
 
   // ⌘G / ⇧⌘G (and F3 / Shift+F3) step through matches while the bar is up.
+  // (Heard before the text hears them: there, with the bar away, ⌘G is
+  // Go to in a Document and Shift+F3 changes the case.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "g") || e.key === "F3") {
         e.preventDefault();
+        e.stopPropagation();
         step(e.shiftKey ? -1 : 1);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [step]);
 
   const close = () => {
@@ -271,7 +274,7 @@ export function FindBar({
         {!readonly && (
           <button
             className="wf-icon"
-            title={showReplace ? "Hide replace" : withKeys("Replace", isMacLike() ? "Alt-Mod-f" : "Ctrl-h")}
+            title={showReplace ? "Hide replace" : titleFor("doc.replace", openFormatNow() ?? "none", "Replace")}
             aria-expanded={showReplace}
             onClick={() => {
               setShowReplace(!showReplace);

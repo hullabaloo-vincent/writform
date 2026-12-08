@@ -90,7 +90,11 @@ export function CommandPalette() {
       if (el && el.isConnected) setTimeout(() => el.focus(), 0);
     };
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+      // ⌘K, unless what has the focus took the key for itself (in a
+      // Document's text it is Word's: a link). ⌘⇧P opens it from anywhere.
+      const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+      const p = e.shiftKey && (e.code === "KeyP" || e.key.toLowerCase() === "p");
+      if (mod && (p || (e.key === "k" && !e.defaultPrevented))) {
         e.preventDefault();
         setOpen((o) => {
           if (!o) cameFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

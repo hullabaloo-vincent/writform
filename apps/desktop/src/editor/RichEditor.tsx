@@ -23,8 +23,9 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { attachmentRef } from "../lib/backend";
-import { uploadBlob } from "../lib/upload";
+import { attachmentRef, isCmdError } from "../lib/backend";
+import { uploadBlob, type ImageUploader } from "../lib/upload";
+import { toastError } from "../platform/toast";
 import {
   curTypography,
   DOC_FONT_SIZES,
@@ -109,6 +110,7 @@ export function Toolbar({
   trailing,
   richBlocks = true,
   allowImages = true,
+  uploadImage,
   typography = false,
   manuscript = false,
 }: {
@@ -116,8 +118,11 @@ export function Toolbar({
   leading?: ReactNode;
   trailing?: ReactNode;
   richBlocks?: boolean;
-  /** Off for local documents — image refs are server attachments. */
+  /** Whether pictures can be added at all. */
   allowImages?: boolean;
+  /** Where a picture goes. Without one it is an attachment on the server
+   *  (prompts and submissions). */
+  uploadImage?: ImageUploader;
   /** Paragraph typography controls (align/font/size/page break) — document
    *  editors only, and only for the Document format. */
   typography?: boolean;
@@ -141,10 +146,11 @@ export function Toolbar({
   const insertImage = async (file: File) => {
     setUploading(true);
     try {
-      const meta = await uploadBlob(file, file.name);
-      chain().setImage({ src: attachmentRef(meta.id) }).run();
-    } catch {
-      // upload failed — nothing inserted
+      const src = uploadImage ? await uploadImage(file) : attachmentRef((await uploadBlob(file, file.name)).id);
+      chain().setImage({ src }).run();
+    } catch (e) {
+      // Nothing was added. A document's own uploader says why.
+      if (uploadImage) toastError(isCmdError(e) ? e.message : "That picture couldn’t be added.");
     } finally {
       setUploading(false);
     }

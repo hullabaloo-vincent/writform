@@ -86,9 +86,9 @@ import { FontPicker } from "../../fonts/ui/FontPicker";
 import { isCmdError } from "../../lib/backend";
 import type { ImageUploader } from "../../lib/upload";
 import { toast, toastError } from "../../platform/toast";
-import { changeCase, clearFormatting, insertDate, insertSpecial, setListStart, setNumbering, sortBlocks, type CaseKind } from "../format/commands";
+import { changeCase, clearFormatting, insertDate, insertSpecial, LIST_START_MAX, listStartAt, setListStart, setNumbering, sortBlocks, type CaseKind } from "../format/commands";
 import { curRun, type FormatContext } from "../format/effective";
-import { paintFormat, pickUpFormat, type Paint } from "../format/painter";
+import { paintFormat, pickUpFormat, usePainter } from "../format/painter";
 import { curParaFormat, setBorder, setLineHeight, setSection, setShade, stepIndent, toggleColumnBreak } from "../format/ParaFormat";
 import { setHighlight, setRunColor, setRunFont, setRunSize, stepRunSize, toggleScript } from "../format/run";
 import { toggleWordMark } from "../format/wordMark";
@@ -100,18 +100,19 @@ import { startCrop } from "../nodes/imageCrop";
 import { sniff } from "../../book/engine/pictures";
 import { canMovePicture, movePicture } from "../format/movePicture";
 import { setBulletMarker, toggleChecklist } from "../nodes/TaskList";
-import { insertToc } from "../nodes/Toc";
+import { insertToc, setTocDepth, tocAt } from "../nodes/Toc";
+import { NumberField } from "./NumberField";
 import { resolveAll, resolveInEditor, selectedChanges, stepChange, type ReviewMode } from "../review/Suggesting";
 import type { ReviewState } from "../review/useReview";
 import { curTable, isInTable, setTableAttrs, stepColumn, tableCommands, type TableLines } from "../tables/Table";
-import { BULLET_MARKERS, MARKER_GLYPH, parseBorder, type BulletMarker, type UnderlineKind } from "../schema/sanitize";
+import { BULLET_MARKERS, MARKER_GLYPH, ownBullet, ownBulletValue, parseBorder, type BulletMarker, type UnderlineKind } from "../schema/sanitize";
 import { LEGAL, resolveStyles, styleFonts, type StyleEntry } from "../styles/sheet";
 import { curTypography, insertPageBreak, setDocAlign, setTypography, SIZE_LADDER } from "../TextFormat";
 import { CaptionFlyout } from "./CaptionFlyout";
 import { PictureAlt, PictureBorder, PictureCorners, PictureSize } from "./PictureFlyouts";
 import { ColorFlyout, HIGHLIGHT_COLORS, SHADE_COLORS, TEXT_COLORS } from "./ColorFlyout";
 import { Flyout, FlyoutItem, useIsPhone } from "./Flyout";
-import { LinkFlyout } from "./LinkFlyout";
+import { LinkFlyout, useLinkAsk } from "./LinkFlyout";
 import { SectionFlyout } from "./SectionFlyout";
 import { StyleGallery } from "./StyleGallery";
 import { TableFlyout } from "./TableFlyout";
@@ -122,7 +123,7 @@ import { TableBorders } from "./TableBorders";
 import { applyTableLook, TABLE_LOOKS } from "../tables/borders";
 import { sortRows, splitTable, tableToText } from "../tables/convert";
 import { SPECIAL_CHARACTERS, SYMBOL_GROUPS } from "./symbols";
-import { withKeys, keyLabel } from "../commands/catalog";
+import { withKeys, keyFor, keyLabel, titleFor } from "../commands/catalog";
 
 /** How notes may be numbered, and where footnotes start again. */
 const NOTE_FORMAT_NAMES: [NoteFormat, string][] = [
@@ -233,6 +234,39 @@ const MARKER_NAMES: Record<BulletMarker, string> = {
   check: "Tick",
 };
 
+/** A bullet of the writer's own: one character, typed or pasted. */
+function OwnBullet({ value, onCommit }: { value: string; onCommit: (marker: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const marker = draft === null ? null : ownBulletValue(draft);
+    setDraft(null);
+    if (marker && ownBullet(marker) !== value) onCommit(marker);
+  };
+  return (
+    <label className="wf-flyout-field">
+      <span>Your own</span>
+      <input
+        type="text"
+        className="wf-own-bullet"
+        aria-label="Your own bullet: one character"
+        title="Type or paste one character to use as the bullet"
+        placeholder="★"
+        // (Room for a character that takes two code units.)
+        maxLength={4}
+        value={draft ?? value}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            commit();
+            e.currentTarget.blur();
+          } else if (e.key === "Escape") setDraft(null);
+        }}
+      />
+    </label>
+  );
+}
+
 const BORDERS: { sides: string; label: string }[] = [
   { sides: "tblr", label: "Box" },
   { sides: "b", label: "Line below" },
@@ -243,12 +277,15 @@ const BORDERS: { sides: string; label: string }[] = [
 
 const LINES = [1, 1.15, 1.5, 2];
 
-const ALIGNMENTS: { value: "left" | "center" | "right" | "justify"; label: string; keys: string; icon: ReactNode }[] = [
-  { value: "left", label: "Left", keys: "Mod-Shift-l", icon: <AlignLeft size={14} /> },
-  { value: "center", label: "Center", keys: "Mod-Shift-e", icon: <AlignCenter size={14} /> },
-  { value: "right", label: "Right", keys: "Mod-Shift-r", icon: <AlignRight size={14} /> },
-  { value: "justify", label: "Justified", keys: "Mod-Shift-j", icon: <AlignJustify size={14} /> },
+const ALIGNMENTS: { value: "left" | "center" | "right" | "justify"; label: string; icon: ReactNode }[] = [
+  { value: "left", label: "Left", icon: <AlignLeft size={14} /> },
+  { value: "center", label: "Center", icon: <AlignCenter size={14} /> },
+  { value: "right", label: "Right", icon: <AlignRight size={14} /> },
+  { value: "justify", label: "Justified", icon: <AlignJustify size={14} /> },
 ];
+/** A command's name with its keys in a Document (the ribbon is a Document's). */
+const tip = (id: string, name?: string, ...also: string[]) => titleFor(id, "none", name, ...also);
+const hintOf = (id: string) => keyFor(id, "none") || undefined;
 
 /**
  * The Document format's ribbon: Home, Insert, Layout and Review, each a row
@@ -314,23 +351,24 @@ export function Ribbon({
     };
   }, [editor]);
 
-  // ⌘⇧K: the link form, wherever the ribbon is.
+  // ⌘K in the text, or the command list: the link form, wherever the
+  // ribbon is.
   const [linkSignal, setLinkSignal] = useState(0);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const k = e.code === "KeyK" || e.key.toLowerCase() === "k";
-      if (!k || !(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      setTab("insert");
-      setLinkSignal((n) => n + 1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useEffect(
+    () =>
+      useLinkAsk.subscribe(() => {
+        setTab("insert");
+        setLinkSignal((n) => n + 1);
+      }),
+    [],
+  );
 
-  // The format painter: armed with what it picked up, it paints the next
-  // selection made in the text (Escape puts it down).
-  const [paint, setPaint] = useState<Paint | null>(null);
+  // The format painter: in hand with what it picked up, it paints the next
+  // selection made in the text, or each one when it was picked up with a
+  // double click (Escape puts it down).
+  const paint = usePainter((s) => s.paint);
+  const painting = usePainter((s) => s.sticky);
+  useEffect(() => () => usePainter.getState().putDown(), []);
   useEffect(() => {
     if (!paint) return;
     const dom = editor.view.dom;
@@ -338,12 +376,13 @@ export function Ribbon({
     const apply = () => {
       // After the browser has settled the selection the pointer made.
       setTimeout(() => {
+        if (editor.isDestroyed || usePainter.getState().paint !== paint) return;
         paintFormat(editor, paint);
-        setPaint(null);
+        if (!usePainter.getState().sticky) usePainter.getState().putDown();
       }, 0);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPaint(null);
+      if (e.key === "Escape") usePainter.getState().putDown();
     };
     dom.addEventListener("pointerup", apply);
     window.addEventListener("keydown", onKey);
@@ -423,6 +462,8 @@ export function Ribbon({
   const sizes = [...new Set([...SIZE_LADDER, ...(run.mixed.size ? [] : [run.size])])].sort((a, b) => a - b);
   const item = editor.isActive("taskItem") ? "taskItem" : editor.isActive("listItem") ? "listItem" : null;
   const inOrdered = editor.isActive("orderedList");
+  const listStart = inOrdered ? listStartAt(editor) : null;
+  const toc = rich ? tocAt(editor) : null;
   const usedFonts = [
     ...(settings.bodyFont ? [settings.bodyFont] : []),
     ...styleFonts(format.styles),
@@ -437,7 +478,24 @@ export function Ribbon({
       content: (
         <>
           {btn(withKeys("Undo", "Mod-z"), <Undo2 size={15} />, () => chain().undo().run(), false, !editor.can().undo())}
-          {btn(withKeys("Redo", "Mod-Shift-z"), <Redo2 size={15} />, () => chain().redo().run(), false, !editor.can().redo())}
+          {btn(tip("doc.redo", "Redo"), <Redo2 size={15} />, () => chain().redo().run(), false, !editor.can().redo())}
+          <button
+            type="button"
+            title={paint ? withKeys(painting ? "Stop painting" : "Put the brush down", "Escape") : tip("doc.format.copy", "Format painter. Click it, then select the text to paint. Double-click it to paint more than once")}
+            aria-label="Format painter"
+            aria-pressed={!!paint}
+            className={paint ? "active" : ""}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              const brush = usePainter.getState();
+              // The second click of a double click: what the first picked up stays in hand.
+              if (e.detail >= 2) brush.pickUp(brush.paint ?? pickUpFormat(editor, format.level), true);
+              else if (brush.paint) brush.putDown();
+              else brush.pickUp(pickUpFormat(editor, format.level));
+            }}
+          >
+            <Paintbrush size={15} />
+          </button>
         </>
       ),
     },
@@ -526,7 +584,7 @@ export function Ribbon({
             title="More text formatting"
             icon={<MoreHorizontal size={16} />}
             caret={false}
-            active={!!paint || editor.isActive("strike") || editor.isActive("code") || !!run.vscript}
+            active={editor.isActive("strike") || editor.isActive("code") || !!run.vscript}
           >
             {(close) => (
               <>
@@ -565,6 +623,7 @@ export function Ribbon({
                 )}
                 <FlyoutItem
                   checked={editor.isActive("code")}
+                  hint={hintOf("doc.code")}
                   onPick={() => {
                     chain().toggleCode().run();
                     close();
@@ -635,6 +694,7 @@ export function Ribbon({
                     </FlyoutItem>
                     <FlyoutItem
                       checked={curDepth(editor).caps === "small"}
+                      hint={hintOf("doc.caps.small")}
                       onPick={() => {
                         toggleCaps(editor, "small");
                         close();
@@ -658,16 +718,6 @@ export function Ribbon({
                 )}
                 <hr />
                 <FlyoutItem
-                  checked={!!paint}
-                  hint={paint ? "Esc" : undefined}
-                  onPick={() => {
-                    setPaint(paint ? null : pickUpFormat(editor, format.level));
-                    close();
-                  }}
-                >
-                  <Paintbrush size={14} /> {paint ? "Stop copying formatting" : "Copy formatting to other text"}
-                </FlyoutItem>
-                <FlyoutItem
                   onPick={() => {
                     clearFormatting(editor);
                     close();
@@ -686,7 +736,7 @@ export function Ribbon({
       label: "Lists",
       content: (
         <>
-          {btn("Bulleted list", <List size={15} />, () => chain().toggleBulletList().run(), editor.isActive("bulletList"))}
+          {btn(tip("doc.bullets", "Bulleted list"), <List size={15} />, () => chain().toggleBulletList().run(), editor.isActive("bulletList"))}
           {rich && editor.isActive("bulletList") && (
             <Flyout title="Bullet style" className="wf-ribbon-narrow">
               {(close) =>
@@ -701,7 +751,17 @@ export function Ribbon({
                   >
                     <span className="wf-marker-sample">{MARKER_GLYPH[m]}</span> {MARKER_NAMES[m]}
                   </FlyoutItem>
-                ))
+                )).concat(
+                  <hr key="own-rule" />,
+                  <OwnBullet
+                    key="own"
+                    value={ownBullet(editor.getAttributes("bulletList").marker) ?? ""}
+                    onCommit={(marker) => {
+                      setBulletMarker(editor, marker);
+                      close();
+                    }}
+                  />,
+                )
               }
             </Flyout>
           )}
@@ -741,20 +801,24 @@ export function Ribbon({
                 >
                   Continue the list before
                 </FlyoutItem>
+                <label className="wf-flyout-field" title={listStart?.fixed ? "A list inside a 1.1. list takes its numbers from that list" : undefined}>
+                  <span>Start at</span>
+                  <NumberField value={listStart?.start ?? 1} min={1} max={LIST_START_MAX} step={1} disabled={!inOrdered || !!listStart?.fixed} onCommit={(v) => v !== null && setListStart(editor, v)} />
+                </label>
               </>
             )}
           </Flyout>
           )}
           {rich && btn(withKeys("Checklist", "Mod-Shift-9"), <ListChecks size={15} />, () => toggleChecklist(editor), editor.isActive("taskList"))}
           {btn(
-            withKeys("Decrease indent", "Shift-Tab"),
+            tip("doc.indent.less", "Decrease indent", "Shift-Tab"),
             <IndentDecrease size={15} />,
             () => (item ? chain().liftListItem(item).run() : stepIndent(editor, -1)),
             false,
             !item && (!rich || !para.indL),
           )}
           {btn(
-            "Increase indent (Tab)",
+            tip("doc.indent.more", "Increase indent", "Tab"),
             <IndentIncrease size={15} />,
             () => (item ? chain().sinkListItem(item).run() : stepIndent(editor, 1)),
             false,
@@ -777,7 +841,7 @@ export function Ribbon({
                 <FlyoutItem
                   key={a.value}
                   checked={(cur.align ?? "left") === a.value}
-                  hint={keyLabel(a.keys)}
+                  hint={hintOf(`doc.align.${a.value}`)}
                   onPick={() => {
                     setDocAlign(editor, a.value);
                     close();
@@ -795,6 +859,7 @@ export function Ribbon({
                   <FlyoutItem
                     key={v}
                     checked={cur.line === v && !para.lineRule}
+                    hint={hintOf(`doc.line.${v === 1.5 ? "15" : v}`)}
                     onPick={() => {
                       if (rich) setLineHeight(editor, { multiple: v });
                       else setTypography(editor, { line: v });
@@ -915,6 +980,7 @@ export function Ribbon({
                 </FlyoutItem>
                 <FlyoutItem
                   checked={showMarks}
+                  hint={hintOf("doc.marks")}
                   onPick={() => {
                     onToggleMarks();
                     closeMore();
@@ -957,8 +1023,8 @@ export function Ribbon({
       label: "Notes",
       content: rich ? (
         <>
-          {btn("Footnote: a note at the foot of the page", <Asterisk size={15} />, () => insertNote(editor, "foot"), false, false, "Footnote")}
-          {btn("Endnote: a note at the end of the document", null, () => insertNote(editor, "end"), false, false, "Endnote")}
+          {btn(tip("doc.footnote", "Footnote: a note at the foot of the page"), <Asterisk size={15} />, () => insertNote(editor, "foot"), false, false, "Footnote")}
+          {btn(tip("doc.endnote", "Endnote: a note at the end of the document"), null, () => insertNote(editor, "end"), false, false, "Endnote")}
           <Flyout title="How footnotes and endnotes are numbered" label="Note numbers" active={settings.fnFormat !== "1" || settings.enFormat !== "i" || settings.fnRestart !== "doc"}>
             {(close) => (
               <>
@@ -1002,7 +1068,47 @@ export function Ribbon({
               </>
             )}
           </Flyout>
-          {btn("Table of contents: a list of the headings that stays up to date", <TableOfContents size={15} />, () => insertToc(editor), false, !topLevel, "Contents")}
+          <Flyout title="Table of contents: a list of the headings that stays up to date" icon={<TableOfContents size={15} />} label="Contents" className="wf-ribbon-narrow">
+            {(close) => (
+              <>
+                <FlyoutItem
+                  disabled={!topLevel}
+                  onPick={() => {
+                    insertToc(editor, toc?.depth);
+                    close();
+                  }}
+                >
+                  Insert a table of contents
+                </FlyoutItem>
+                <hr />
+                <div className="wf-flyout-heading">Headings it lists</div>
+                {[1, 2, 3, 4, 5, 6].map((depth) => (
+                  <FlyoutItem
+                    key={depth}
+                    disabled={!toc}
+                    checked={toc?.depth === depth}
+                    onPick={() => {
+                      setTocDepth(editor, depth);
+                      close();
+                    }}
+                  >
+                    {depth === 1 ? "Heading 1 only" : `Heading 1 to ${depth}`}
+                  </FlyoutItem>
+                ))}
+                <hr />
+                <FlyoutItem
+                  checked={settings.tocNumbers}
+                  hint="on the printed page"
+                  onPick={() => {
+                    onPatchSettings({ tocNumbers: !settings.tocNumbers });
+                    close();
+                  }}
+                >
+                  Page numbers
+                </FlyoutItem>
+              </>
+            )}
+          </Flyout>
         </>
       ) : null,
     },
@@ -1252,7 +1358,7 @@ export function Ribbon({
         <>
           <select
             className="wf-ribbon-select wf-ribbon-mode"
-            title="Editing changes the text. Suggesting proposes changes. Viewing shows the text with them accepted."
+            title={tip("doc.mode.toggle", "Editing changes the text. Suggesting proposes changes. Viewing shows the text with them accepted. Suggesting on or off")}
             aria-label="Mode"
             value={review.mode}
             onChange={(e) => review.setMode(e.target.value as ReviewMode)}
@@ -1297,7 +1403,7 @@ export function Ribbon({
     {
       id: "feedback",
       label: "Comments",
-      content: actions.comments ? btn("Comments", <MessageSquare size={15} />, actions.comments, false, false, "Comments") : null,
+      content: actions.comments ? btn(tip("doc.comments", "Comments"), <MessageSquare size={15} />, actions.comments, false, false, "Comments") : null,
     },
     {
       id: "check",

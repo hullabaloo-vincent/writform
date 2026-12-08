@@ -7,55 +7,17 @@ import type { JSONContent } from "@tiptap/core";
 
 import { normalizeAttachmentSrc, type CmdError } from "../../lib/backend";
 import { imageSize, sniffImageType } from "../../lib/imageSize";
+import { CANVAS_PIXELS, fitUnder as fitPicture } from "../../lib/pictureFile";
 import type { ImageUploader } from "../../lib/upload";
 import type { Book } from "../model/bookMap";
 import { hasCover, type CoverArt, type CoverSlot } from "./art";
 import { panelTrim, type CoverGeometry } from "./geometry";
 
-const MB = 1024 * 1024;
-/** The most pixels a canvas is sure to hold on a phone. */
-const CANVAS_PIXELS = 16_000_000;
-
 const trouble = (code: string, message: string): CmdError => ({ code, message });
 
-/** A picture as a JPEG (white behind anything see-through), at `quality`. */
-async function asJpeg(file: Blob, quality: number): Promise<Blob | null> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, Math.sqrt(CANVAS_PIXELS / Math.max(1, img.naturalWidth * img.naturalHeight)));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-  } catch {
-    return null;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-/**
- * A picture no heavier than where it is kept allows. Print artwork is big,
- * and a PNG of a whole cover is often past what a server keeps: such a
- * picture is saved again as a JPEG, as lightly pressed as will fit.
- * `changed` says so.
- */
-export async function fitUnder(file: Blob, limit: number): Promise<{ blob: Blob; changed: boolean }> {
-  if (file.size <= limit) return { blob: file, changed: false };
-  for (const quality of [0.92, 0.85, 0.75]) {
-    const blob = await asJpeg(file, quality);
-    if (blob && blob.size <= limit) return { blob, changed: true };
-  }
-  throw trouble("too_large", `That picture is over ${Math.round(limit / MB)} MB even as a JPEG, which is the most that can be kept with a book. Save a smaller copy and try again.`);
-}
+/** A picture no heavier than where a book's artwork is kept allows (see
+ *  lib/pictureFile). `changed` says it was saved again as a JPEG. */
+export const fitUnder = (file: Blob, limit: number) => fitPicture(file, limit, "with a book");
 
 /**
  * Put a chosen picture with the book. Only a JPEG or a PNG (what a PDF and

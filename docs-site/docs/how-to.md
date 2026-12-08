@@ -73,9 +73,14 @@ its own for a printer that asks for them: **PDF/X-1a for a printer** and
 
 ## Format a document
 
-Anything the ribbon does can also be asked for by name. Press **Ctrl+K**
-(Ctrl+K), type a word or two of what you want ("checklist", "margins",
-"zoom page width") and press Enter. **Ctrl+/** lists every key.
+Anything the ribbon does can also be asked for by name. Press **Ctrl+K**,
+type a word or two of what you want ("checklist", "margins", "zoom page
+width") and press Enter. While you are writing in a Document, Ctrl+K adds
+a link as it does in Word, and the list opens with **Ctrl+Shift+P**.
+**Ctrl+/** lists every key. In a Document they are the keys Word uses:
+Ctrl+E centers, Ctrl+J justifies, Ctrl+Shift+L starts a bulleted list.
+**Ctrl+S** saves at once and keeps a version, though nothing waits on it
+because every change is saved as you make it.
 
 1. Select words: a small menu appears above them with bold, italic,
    underline, color, highlight, link and comment. The ribbon's **Home**
@@ -94,10 +99,18 @@ Anything the ribbon does can also be asked for by name. Press **Ctrl+K**
    heading by hand and choose **Update Heading 1 to match selection**.
    **New style from selection…** saves a look under a name of your own.
 4. To copy formatting from one place to another: put the caret in the
-   text that has it, choose **⋯ ▸ Copy formatting to other text**, then
-   select the text to give it to.
+   text that has it, click the **format painter** (the brush beside
+   Redo), then select the text to give it to. Double-click the brush to
+   paint several places and press Esc when you are done. Ctrl+Shift+C
+   and Ctrl+Alt+V do the same from the keyboard.
 5. Ctrl+Shift+9 (or the checklist button) starts a **checklist**. Click a box to
    tick it.
+6. A numbered list can begin at any number: open **Numbering** and type
+   it under **Start at**. With the caret in a bulleted list, **Bullet
+   style** has a box named **Your own** for a bullet character you choose.
+7. To have new Documents begin with this one's paper, margins and body
+   text, open the inspector's **Document** tab and choose **Use this for
+   new documents**. It is kept on this device.
 
 ## Let the app fix slips as you type
 
@@ -161,7 +174,9 @@ Anything the ribbon does can also be asked for by name. Press **Ctrl+K**
    footnotes and endnotes are listed and can be changed in place.
 3. **A table of contents**: Insert ▸ Contents, usually near the top. It
    lists Heading 1–3 and updates as you write. Page numbers show in the
-   preview, in print and in the PDF.
+   preview, in print and in the PDF. The same menu chooses which headings
+   it lists (Heading 1 only up to Heading 1 to 6) and turns the page
+   numbers off.
 4. **A landscape page, or a part in two columns**: put the caret in the
    paragraph where it should start, choose Layout ▸ Section ▸ *Start a new
    section*, then set that section's orientation or columns. Start another
@@ -402,6 +417,10 @@ A whole page wants a picture of 300 pixels an inch: for a 6 × 9 in book,
 **With bleed** so the art runs to the edge of the paper.
 
 ## Place and frame a picture
+
+Insert ▸ Picture picks a file. You can also paste a picture (a screenshot,
+or one copied from a web page) or drop picture files onto the page, where
+they land at the spot you dropped them.
 
 Click a picture to select it. The **Picture** tab opens.
 

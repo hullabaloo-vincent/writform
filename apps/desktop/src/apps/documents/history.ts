@@ -16,7 +16,7 @@
 
 import type { JSONContent } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { backend } from "../../lib/backend";
 import { countWords } from "../../lib/wordCount";
@@ -397,16 +397,21 @@ export function onLocalHistoryChange(fn: (docId: string) => void): () => void {
  * policy — and one final revision when the document closes. `save` is called
  * with the document's TipTap JSON; server and on-device documents differ only
  * in where that goes.
+ *
+ * Gives back "keep a version now" (the Save key): one is cut at once if the
+ * text has changed since the last, however lately that was. It says whether
+ * one was.
  */
 export function useAutoRevisions(
   editor: Editor | null,
   save: (docJson: string) => Promise<unknown>,
   enabled = true,
-) {
+): () => boolean {
   const saveRef = useRef(save);
   useEffect(() => {
     saveRef.current = save;
   });
+  const nowRef = useRef<() => boolean>(() => false);
 
   useEffect(() => {
     if (!editor || !enabled) return;
@@ -442,9 +447,15 @@ export function useAutoRevisions(
       if (paused || bulky || now - lastSaveAt >= MAX_AGE_MS) capture();
     };
 
+    nowRef.current = () => {
+      if (!dirty || editor.isDestroyed) return false;
+      capture();
+      return true;
+    };
     editor.on("update", onUpdate);
     const timer = setInterval(tick, TICK_MS);
     return () => {
+      nowRef.current = () => false;
       clearInterval(timer);
       editor.off("update", onUpdate);
       if (!dirty) return;
@@ -455,4 +466,5 @@ export function useAutoRevisions(
       }
     };
   }, [editor, enabled]);
+  return useCallback(() => nowRef.current(), []);
 }

@@ -28,6 +28,7 @@ export function SyncStatus({
   where,
   actions = [],
   floating = false,
+  pulse = 0,
 }: {
   state: SaveIndicator;
   /** Wording: "server" documents vs "device" (on-device) documents. */
@@ -36,12 +37,25 @@ export function SyncStatus({
   actions?: SaveAction[];
   /** Focus mode: a fixed pill that stays readable while the header fades. */
   floating?: boolean;
+  /** Changes each time the writer asks to save (⌘S): "Saved" is said
+   *  again, though nothing was waiting. */
+  pulse?: number;
 }) {
   const [slow, setSlow] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [open, setOpen] = useState(false);
   const prevKind = useRef(state.kind);
   const wrapRef = useRef<HTMLSpanElement>(null);
+  // Asked for by the writer: said in focus mode too, where calm is silent.
+  const [asked, setAsked] = useState(false);
+  const lastPulse = useRef(pulse);
+  useEffect(() => {
+    if (pulse === lastPulse.current) return;
+    lastPulse.current = pulse;
+    setAsked(true);
+    const t = setTimeout(() => setAsked(false), SAVED_MS);
+    return () => clearTimeout(t);
+  }, [pulse]);
 
   useEffect(() => {
     const prev = prevKind.current;
@@ -76,7 +90,9 @@ export function SyncStatus({
     };
   }, [open]);
 
-  if (floating && state.kind !== "offline" && state.kind !== "error") return null;
+  // (While a save that was asked for is still on its way, "Saving…" at once.)
+  const waiting = state.kind === "pending" && (slow || asked);
+  if (floating && state.kind !== "offline" && state.kind !== "error" && !asked) return null;
 
   const savedLabel = where === "device" ? "Saved on this device" : "Saved";
   let body: React.ReactNode;
@@ -100,7 +116,7 @@ export function SyncStatus({
         <span>Offline</span>
       </>
     );
-  } else if (state.kind === "pending" && slow) {
+  } else if (waiting) {
     title = "Saving your changes";
     body = (
       <>
@@ -113,7 +129,7 @@ export function SyncStatus({
     body = (
       <>
         <Check size={13} />
-        {justSaved && <span>{savedLabel}</span>}
+        {(justSaved || asked) && <span>{savedLabel}</span>}
       </>
     );
   }

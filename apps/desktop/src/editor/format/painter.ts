@@ -4,10 +4,16 @@
  * starts and the formatting of that paragraph; painting a selection gives
  * it the words' formatting, and paragraphs wholly inside it (or the one the
  * caret is in) the paragraph's.
+ *
+ * Two ways to it. The brush (the ribbon's button): picked up, it paints the
+ * next selection made in the text, or every one until Escape when it was
+ * picked up with a double click. And Word's keys: one copies the formatting,
+ * the other pastes it on the selection, as often as wanted.
  */
 
 import type { Editor } from "@tiptap/core";
 import type { Mark } from "@tiptap/pm/model";
+import { create } from "zustand";
 
 import { RUN_MARK_NAMES } from "../marks/RunFormat";
 import { PARA_FORMAT_KEYS, PARA_FORMAT_KEYS_4 } from "./ParaFormat";
@@ -41,6 +47,29 @@ export function pickUpFormat(editor: Editor, level: number): Paint {
   return { marks: source.filter((m) => names.has(m.type.name)), block, level };
 }
 
+interface Painter {
+  /** In hand: the next selection made in the text is painted with it. */
+  paint: Paint | null;
+  /** It stays in hand after painting (until Escape). */
+  sticky: boolean;
+  /** What was last copied: the paste key paints with it. */
+  held: Paint | null;
+  pickUp: (paint: Paint, sticky?: boolean) => void;
+  hold: (paint: Paint) => void;
+  putDown: () => void;
+}
+
+/** The brush and what it carries. (One for the app: formatting copied in
+ *  one document can be painted in the next one opened.) */
+export const usePainter = create<Painter>((set) => ({
+  paint: null,
+  sticky: false,
+  held: null,
+  pickUp: (paint, sticky = false) => set({ paint, sticky, held: paint }),
+  hold: (held) => set({ held }),
+  putDown: () => set({ paint: null, sticky: false }),
+}));
+
 export function paintFormat(editor: Editor, paint: Paint): boolean {
   return editor
     .chain()
@@ -69,7 +98,11 @@ export function paintFormat(editor: Editor, paint: Paint): boolean {
         const type = state.schema.marks[name];
         if (type) tr.removeMark(from, to, type);
       }
-      for (const mark of paint.marks) tr.addMark(from, to, mark);
+      for (const mark of paint.marks) {
+        // (Made again here: it may have been copied in another document.)
+        const type = state.schema.marks[mark.type.name];
+        if (type) tr.addMark(from, to, type.create(mark.attrs));
+      }
       return true;
     })
     .run();

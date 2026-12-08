@@ -50,8 +50,10 @@ import {
   type SetupSection,
 } from "./docSettings";
 import { languageChoices } from "../../lib/languages";
+import { toast } from "../../platform/toast";
 import { HeaderFooterForm } from "./HeaderFooterForm";
-import { withKeys, keyLabel } from "../../editor/commands/catalog";
+import { forgetNewDocDefaults, isNewDocDefault, keepNewDocDefaults, readNewDocDefaults } from "./newDocDefaults";
+import { keyLabel, titleFor } from "../../editor/commands/catalog";
 
 /**
  * The document inspector — Pages-style right panel with two tabs: Text
@@ -60,7 +62,7 @@ import { withKeys, keyLabel } from "../../editor/commands/catalog";
  * per-document settings). Document format only; the scripted formats carry
  * their own fixed conventions.
  */
-const tabOf = (section: SetupSection): "text" | "document" => (section === "indents" || section === "here" ? "text" : "document");
+const tabOf = (section: SetupSection): "text" | "document" => (section === "indents" || section === "here" || section === "font" ? "text" : "document");
 
 export function DocSettingsPanel({
   editor,
@@ -141,6 +143,7 @@ export function DocSettingsPanel({
           disabled={readonly}
           onPatch={(patch) => updateDocSettings(ydoc, patch)}
           fonts={fonts}
+          ydoc={ydoc}
         />
       )}
     </aside>
@@ -226,7 +229,7 @@ function TextTab({
           </p>
         </section>
       )}
-      <section>
+      <section data-setup="font">
         <h4>Font</h4>
         <div className="wf-inspector-row">
           <span>Family</span>
@@ -267,10 +270,10 @@ function TextTab({
         <div className="wf-inspector-seg" role="group" aria-label="Alignment">
           {(
             [
-              ["left", withKeys("Align left", "Mod-Shift-l"), <AlignLeft key="l" size={15} />, cur?.align === null],
-              ["center", withKeys("Center", "Mod-Shift-e"), <AlignCenter key="c" size={15} />, cur?.align === "center"],
-              ["right", withKeys("Align right", "Mod-Shift-r"), <AlignRight key="r" size={15} />, cur?.align === "right"],
-              ["justify", withKeys("Justify", "Mod-Shift-j"), <AlignJustify key="j" size={15} />, cur?.align === "justify"],
+              ["left", titleFor("doc.align.left", "none", "Align left"), <AlignLeft key="l" size={15} />, cur?.align === null],
+              ["center", titleFor("doc.align.center", "none", "Center"), <AlignCenter key="c" size={15} />, cur?.align === "center"],
+              ["right", titleFor("doc.align.right", "none", "Align right"), <AlignRight key="r" size={15} />, cur?.align === "right"],
+              ["justify", titleFor("doc.align.justify", "none", "Justify"), <AlignJustify key="j" size={15} />, cur?.align === "justify"],
             ] as const
           ).map(([value, title, icon, active]) => (
             <button
@@ -504,11 +507,13 @@ function DocumentTab({
   disabled,
   onPatch,
   fonts,
+  ydoc,
 }: {
   settings: DocSettings;
   disabled: boolean;
   onPatch: (patch: Partial<DocSettings>) => void;
   fonts: PanelFonts;
+  ydoc: Y.Doc;
 }) {
   const page = pageDims(settings);
   const custom = settings.pageSize === CUSTOM_PAGE;
@@ -741,10 +746,54 @@ function DocumentTab({
         <p className="wf-inspector-dim">Written into the PDF and Word files you export, where search and screen readers look for them.</p>
       </section>
 
+      <NewDocumentStart settings={settings} ydoc={ydoc} />
+
       <p className="wf-inspector-dim wf-inspector-foot">
         Saved with the document, so everyone who opens it sees the same layout.
       </p>
     </div>
+  );
+}
+
+/**
+ * This document's paper, margins and body text as the start of every new
+ * Document on this device. (A choice about the device, not the document:
+ * someone who can only read may make it too.)
+ */
+function NewDocumentStart({ settings, ydoc }: { settings: DocSettings; ydoc: Y.Doc }) {
+  const [, redraw] = useState(0);
+  const kept = readNewDocDefaults() !== null;
+  const same = kept && isNewDocDefault(settings);
+  return (
+    <section data-setup="start">
+      <h4>New documents</h4>
+      <div className="wf-inspector-actions">
+        <button
+          type="button"
+          disabled={same}
+          onClick={() => {
+            const font = settings.bodyFont ? ydoc.getMap("fonts").get(settings.bodyFont) : undefined;
+            if (keepNewDocDefaults(settings, font)) toast("New Documents on this device will start like this one.", "info");
+            else toast("This device would not keep that.", "error");
+            redraw((n) => n + 1);
+          }}
+        >
+          {same ? "New documents start like this" : "Use this for new documents"}
+        </button>
+        {kept && (
+          <button
+            type="button"
+            onClick={() => {
+              forgetNewDocDefaults();
+              redraw((n) => n + 1);
+            }}
+          >
+            Go back to the usual
+          </button>
+        )}
+      </div>
+      <p className="wf-inspector-dim">Keeps this paper, these margins and this body font, size and line spacing for new Documents on this device.</p>
+    </section>
   );
 }
 

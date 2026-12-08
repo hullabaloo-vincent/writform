@@ -34,6 +34,7 @@ import { useSession } from "../../stores/session";
 import { Paginate, reflowPagination, type PageMapFor, type PageSpec } from "../../editor/Paginate";
 import { Toolbar } from "../../editor/RichEditor";
 import { PasteFormat } from "../../editor/format/paste";
+import { PictureDrop } from "../../editor/format/pictureDrop";
 import { RunShortcuts } from "../../editor/format/run";
 import { ViewingBar } from "../../editor/review/ChangesList";
 import { Suggesting } from "../../editor/review/Suggesting";
@@ -52,6 +53,7 @@ import type { FontInfo } from "../../fonts/css";
 import { fontKey, noteDocFont, readDocFontTable, replaceDocFont } from "../../fonts/docFonts";
 import { MissingFonts } from "../../fonts/ui/MissingFonts";
 import { useDocFonts } from "../../fonts/ui/useDocFonts";
+import { preparedUploader } from "../../lib/pictureFile";
 import { SERVER_PICTURE_BYTES, uploadToServer } from "../../lib/upload";
 import { docContentExtensions } from "../../editor/schema/content";
 import { SchemaGuard } from "../../editor/schema/guard";
@@ -114,7 +116,7 @@ import { PrintDialog } from "./PrintDialog";
 import { useLocalDocs } from "./local";
 import { OutlinePanel } from "./OutlinePanel";
 import { SendToCanvasDialog } from "./SendToCanvasDialog";
-import { countDocWords, countRangeWords } from "./stats";
+import { countDocChars, countDocWords, countRangeChars, countRangeWords, type CharCount } from "./stats";
 import { ExportMenu, WORD_EXPORT, type ExportItem } from "./shell/ExportMenu";
 import { CommandKeys } from "../../editor/commands/CommandKeys";
 import type { CommandCtx, ShellActions } from "../../editor/commands/run";
@@ -138,7 +140,7 @@ import type { PageSource } from "./goTo";
 import { ZoomControl } from "./shell/ZoomControl";
 import { ZoomFrame } from "./shell/ZoomFrame";
 import { PanelResizer } from "./shell/PanelResizer";
-import { bookExportItems, canDockPreview, EDITOR_PROPS, inputRulesFor, manuscriptVars, pasteRulesFor, showBlock, textLanguage, useBook, selectedPhrase, useCheckShortcut, useFindShortcut, type FindRequest, useServerSyncState, usePrintShortcut } from "./shell/hooks";
+import { bookExportItems, canDockPreview, EDITOR_PROPS, inputRulesFor, manuscriptVars, pasteRulesFor, showBlock, textLanguage, useBook, selectedPhrase, useCheckShortcut, useFindShortcut, type FindRequest, useServerSyncState, usePictureDrop, usePrintShortcut, useSaveShortcut } from "./shell/hooks";
 import { useReopenPosition } from "./shell/position";
 import { SyncStatus, type SaveAction } from "./shell/SyncStatus";
 import { openServerDoc } from "./navigation";
@@ -334,6 +336,9 @@ function EditorInner({
   // Whether formatting marks are shown (the switch is further down).
   const marksOnRef = useRef(localStorage.getItem("wf-doc-marks") === "on");
   const darkPaper = useDarkPaper((st) => st.dark);
+  // Where a picture added to the text goes, made ready first (a kind every
+  // export can carry, no heavier than the server keeps).
+  const pictureUpload = useMemo(() => preparedUploader(uploadToServer, SERVER_PICTURE_BYTES), []);
 
   const extensions = useMemo(
     () => [
@@ -395,6 +400,8 @@ function EditorInner({
       RunShortcuts.configure({ shortcuts: format === "none", context: () => docStyles.formatRef.current }),
       // Pastes from Word and the web are tidied into this document's terms.
       ...(format === "none" ? [PasteFormat.configure({ level: () => provider.level })] : []),
+      // Pictures pasted into the text and dropped onto it.
+      PictureDrop.configure({ upload: pictureUpload }),
       Collaboration.configure({ document: provider.doc }),
       CollaborationCaret.configure({
         provider: { awareness: provider.awareness },
@@ -470,7 +477,15 @@ function EditorInner({
         },
   ];
 
-  useAutoRevisions(editor, (json) => documentsApi.snapshot(meta.id, json), !readonly);
+  const keepVersion = useAutoRevisions(editor, (json) => documentsApi.snapshot(meta.id, json), !readonly);
+  // ⌘S: what is waiting goes to the server now, and a version is kept.
+  const [savePulse, setSavePulse] = useState(0);
+  const saveNow = useCallback(() => {
+    void provider.flush();
+    keepVersion();
+    setSavePulse((n) => n + 1);
+  }, [provider, keepVersion]);
+  useSaveShortcut(readonly ? null : saveNow);
   useDocCard({
     doc: provider.doc,
     format,
@@ -509,6 +524,7 @@ function EditorInner({
 
   // Cmd/Ctrl+F opens find-in-document while the editor view is up.
   useFindShortcut(editor, openFind);
+  usePictureDrop(editor);
   // F7 opens the Check panel, and closes it.
   useCheckShortcut(() => setPanel(panel === "check" ? "none" : "check"));
 
@@ -681,6 +697,7 @@ function EditorInner({
   // What this room can do when asked by name: the editor's commands are in
   // the command palette (⌘K) for as long as the document is open.
   const shellActions: ShellActions = {
+    save: readonly ? undefined : saveNow,
     find: (replace) => {
       if (editor) openFind(replace, selectedPhrase(editor));
     },
@@ -806,7 +823,7 @@ function EditorInner({
           }
         />
         {!phone && formatSelect}
-        {!readonly && <SyncStatus state={sync} where="server" actions={syncActions} />}
+        {!readonly && <SyncStatus state={sync} where="server" actions={syncActions} pulse={savePulse} />}
         <span className="wf-statusbar-spacer" />
         <Peers provider={provider} />
         <HeaderTools
@@ -981,7 +998,7 @@ function EditorInner({
 
       {/* The header fades in focus mode; trouble stays legible in a corner. */}
       {focus && !readonly && (
-        <SyncStatus state={sync} where="server" actions={syncActions} floating />
+        <SyncStatus state={sync} where="server" actions={syncActions} floating pulse={savePulse} />
       )}
 
       {editor && !readonly && (
@@ -1004,7 +1021,7 @@ function EditorInner({
               editor={editor}
               settings={docSettings}
               onPatchSettings={(patch) => updateDocSettings(provider.doc, patch)}
-              uploadImage={uploadToServer}
+              uploadImage={pictureUpload}
               showMarks={showMarks}
               onToggleMarks={toggleMarks}
               fontTable={fontTable}
@@ -1051,6 +1068,7 @@ function EditorInner({
           ) : (
             <Toolbar
               editor={editor}
+              uploadImage={pictureUpload}
               richBlocks={format === "none"}
               typography={format === "none"}
               manuscript={format === "manuscript"}
@@ -1638,7 +1656,7 @@ export function DocumentStats({
     <span className="wf-doc-stats wf-doc-goal-wrap" ref={wrapRef}>
       <button
         className="wf-doc-stats-btn"
-        title={goal !== null ? "Word-count goal (click to change)" : "Set a word-count goal"}
+        title={goal !== null ? "Word goal and character count (click to change the goal)" : "Character count, and a word goal to set"}
         onClick={() => setGoalOpen((v) => !v)}
       >
         {body}
@@ -1656,6 +1674,7 @@ export function DocumentStats({
             right: Math.max(8, window.innerWidth - anchor.right),
           }}
           current={goal}
+          chars={charsNow(editor)}
           onPick={(n) => {
             saveGoal(goalKey, n);
             setGoal(n);
@@ -1668,13 +1687,27 @@ export function DocumentStats({
   );
 }
 
+/** The characters the popover shows: of the chapter shown alone when one
+ *  is, else of the whole text, and of what is selected. */
+function charsNow(editor: Editor): { text: CharCount; chapter: boolean; selected: CharCount | null } {
+  const { doc, selection } = editor.state;
+  const focus = chapterFocus(editor.state);
+  return {
+    text: focus ? (countRangeChars(doc, focus.from, focus.to) ?? { all: 0, bare: 0 }) : countDocChars(doc),
+    chapter: !!focus,
+    selected: countRangeChars(doc, selection.from, selection.to),
+  };
+}
+
 function GoalPopover({
   current,
+  chars,
   onPick,
   onClose,
   style,
 }: {
   current: number | null;
+  chars: { text: CharCount; chapter: boolean; selected: CharCount | null };
   onPick: (n: number | null) => void;
   onClose: () => void;
   style?: React.CSSProperties;
@@ -1698,6 +1731,27 @@ function GoalPopover({
   };
   return (
     <span className="wf-goal-pop" ref={ref} style={style}>
+      <span className="wf-goal-chars">
+        <span className="wf-goal-chars-head">{chars.chapter ? "Characters in this chapter" : "Characters"}</span>
+        <span>
+          <b>{chars.text.all.toLocaleString()}</b> with spaces
+        </span>
+        <span>
+          <b>{chars.text.bare.toLocaleString()}</b> without spaces
+        </span>
+        {chars.selected && (
+          <>
+            <span className="wf-goal-chars-head">In the selection</span>
+            <span>
+              <b>{chars.selected.all.toLocaleString()}</b> with spaces
+            </span>
+            <span>
+              <b>{chars.selected.bare.toLocaleString()}</b> without spaces
+            </span>
+          </>
+        )}
+      </span>
+      <span className="wf-goal-row">
       <label>
         Word goal
         <input
@@ -1718,6 +1772,7 @@ function GoalPopover({
         Set
       </button>
       {current !== null && <button onClick={() => onPick(null)}>Clear</button>}
+      </span>
     </span>
   );
 }

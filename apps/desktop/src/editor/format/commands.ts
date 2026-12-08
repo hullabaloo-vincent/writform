@@ -11,7 +11,7 @@ import { Fragment, type Node as PmNode } from "@tiptap/pm/model";
 import { TextSelection, type EditorState } from "@tiptap/pm/state";
 
 import { isStyleElement } from "../styles/sheet";
-
+import { wordNear } from "./wordAt";
 
 export type CaseKind = "sentence" | "lower" | "upper" | "title" | "toggle";
 
@@ -51,10 +51,13 @@ function recase(text: string, kind: CaseKind, startOfSentence: boolean): { text:
   }
 }
 
-/** Change the case of the selected text, keeping its formatting. */
-export function changeCase(editor: Editor, kind: CaseKind): boolean {
-  const { from, to, empty } = editor.state.selection;
-  if (empty) return false;
+/** Change the case of the selected text (or of `range`), keeping its
+ *  formatting. The selection stays as it was. */
+export function changeCase(editor: Editor, kind: CaseKind, range?: { from: number; to: number }): boolean {
+  const selection = editor.state.selection;
+  const from = range ? range.from : selection.from;
+  const to = range ? range.to : selection.to;
+  if (to <= from) return false;
   return editor
     .chain()
     .focus()
@@ -75,8 +78,99 @@ export function changeCase(editor: Editor, kind: CaseKind): boolean {
       if (dispatch) {
         // Back to front, so earlier positions stay put.
         for (const e of edits.reverse()) tr.replaceWith(e.from, e.to, state.schema.text(e.text, e.node.marks));
+        // (Each piece is as long as it was: the selection is where it was.)
+        if (selection instanceof TextSelection) tr.setSelection(TextSelection.create(tr.doc, selection.anchor, selection.head));
       }
       return true;
+    })
+    .run();
+}
+
+/**
+ * The next case in turn, as Word's Shift+F3: small letters become Each Word
+ * (or a sentence's first letter, where a sentence is selected), those
+ * become CAPITALS, and capitals become small letters again. With nothing
+ * selected it is the word at the caret.
+ */
+export function cycleCase(editor: Editor): boolean {
+  const { state } = editor;
+  const { from, to, empty, $from } = state.selection;
+  const range = empty ? wordNear($from) : { from, to };
+  if (!range) return false;
+  const text = state.doc.textBetween(range.from, range.to, "\n");
+  const letters = text.replace(/[^\p{L}]/gu, "");
+  const upper = letters.toLocaleUpperCase();
+  const lower = letters.toLocaleLowerCase();
+  // (Writing with no capitals has no case to change.)
+  if (!letters || upper === lower) return false;
+  const sentence = /[.!?]["'”’)\]]*(\s|$)/.test(text.trim());
+  const kind: CaseKind = letters === upper ? "lower" : letters === lower ? (sentence ? "sentence" : "title") : "upper";
+  return changeCase(editor, kind, range);
+}
+
+/** What on a word is how it looks (a link, or a suggested change, is not). */
+const TEXT_FORMAT_MARKS = ["bold", "italic", "underline", "strike", "code", "fontFamily", "fontSize", "textColor", "highlight", "vscript", "caps", "letterSpacing"];
+
+/**
+ * Word's Ctrl+Space: the selected words back to their paragraph's own look.
+ * With nothing selected, what is typed next is plain.
+ */
+export function clearTextFormatting(editor: Editor): boolean {
+  return editor
+    .chain()
+    .focus()
+    .command(({ tr, state, dispatch }) => {
+      const types = TEXT_FORMAT_MARKS.map((name) => state.schema.marks[name]).filter((type) => !!type);
+      const { empty, ranges, $from } = state.selection;
+      if (empty) {
+        const now = state.storedMarks ?? $from.marks();
+        const kept = now.filter((mark) => !types.includes(mark.type));
+        if (kept.length === now.length) return false;
+        if (dispatch) tr.setStoredMarks(kept);
+        return true;
+      }
+      if (!dispatch) return true;
+      for (const range of ranges) {
+        const a = range.$from.pos;
+        const b = range.$to.pos;
+        // A paragraph wholly selected: the font and size set on it as well.
+        state.doc.nodesBetween(a, b, (node, pos) => {
+          if (node.type.name !== "paragraph" && node.type.name !== "heading") return true;
+          const whole = pos + 1 >= a && pos + node.nodeSize - 1 <= b;
+          if (whole && (node.attrs.font || node.attrs.size)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, font: null, size: null });
+          return false;
+        });
+        for (const type of types) tr.removeMark(a, b, type);
+      }
+      return true;
+    })
+    .run();
+}
+
+/** What on a paragraph is how it is set (not its style, nor where it breaks). */
+const PARAGRAPH_FORMAT_KEYS = ["align", "line", "sa", "sb", "indL", "indR", "indF", "lineRule", "lineAt", "keepNext", "keepLines", "shade", "bdr", "tabs", "dropCap"];
+
+/** Word's Ctrl+Q: the selected paragraphs set as their style has them
+ *  (alignment, indents, spacing, lines, shading and tab stops of their own
+ *  taken off). */
+export function clearParagraphFormatting(editor: Editor): boolean {
+  return editor
+    .chain()
+    .focus()
+    .command(({ tr, state, dispatch }) => {
+      let changed = false;
+      for (const range of state.selection.ranges) {
+        state.doc.nodesBetween(range.$from.pos, range.$to.pos, (node, pos) => {
+          if (node.type.name !== "paragraph" && node.type.name !== "heading") return;
+          const set = PARAGRAPH_FORMAT_KEYS.filter((key) => key in node.attrs && node.attrs[key] !== null && node.attrs[key] !== undefined);
+          if (set.length === 0) return;
+          const next: Record<string, unknown> = { ...node.attrs };
+          for (const key of set) next[key] = null;
+          if (dispatch) tr.setNodeMarkup(pos, undefined, next);
+          changed = true;
+        });
+      }
+      return changed;
     })
     .run();
 }
@@ -170,16 +264,17 @@ export function setNumbering(editor: Editor, type: string | null): boolean {
 }
 
 /**
- * Where the numbered list the cursor is in starts counting: back at 1, or
- * on from the numbered list before it (the nearest earlier one beside it —
- * the usual case is a list interrupted by a paragraph).
+ * Where the numbered list the cursor is in starts counting: back at 1, at
+ * a number given, or on from the numbered list before it (the nearest
+ * earlier one beside it — the usual case is a list interrupted by a
+ * paragraph).
  */
-export function setListStart(editor: Editor, how: "restart" | "continue"): boolean {
+export function setListStart(editor: Editor, how: "restart" | "continue" | number): boolean {
   const { $from } = editor.state.selection;
   for (let depth = $from.depth; depth > 0; depth -= 1) {
     const node = $from.node(depth);
     if (node.type.name !== "orderedList") continue;
-    let start = 1;
+    let start = typeof how === "number" && Number.isFinite(how) ? Math.min(LIST_START_MAX, Math.max(1, Math.round(how))) : 1;
     if (how === "continue") {
       const parent = $from.node(depth - 1);
       const index = $from.index(depth - 1);
@@ -202,6 +297,29 @@ export function setListStart(editor: Editor, how: "restart" | "continue"): boole
       .run();
   }
   return false;
+}
+
+export const LIST_START_MAX = 9999;
+
+/** The numbered list the caret is in: where it starts, and whether that
+ *  can be chosen (a list inside a legal list carries that one's numbers on). */
+export function listStartAt(editor: Editor): { start: number; fixed: boolean } | null {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const node = $from.node(depth);
+    if (node.type.name !== "orderedList") continue;
+    let fixed = false;
+    for (let up = depth - 1; up > 0 && !fixed; up -= 1) {
+      const outer = $from.node(up);
+      if (outer.type.name !== "orderedList") continue;
+      // (Legal itself, or untyped inside a legal one: all the way up.)
+      if (outer.attrs.type === "legal") fixed = node.attrs.type === null || node.attrs.type === undefined || node.attrs.type === "legal";
+      else if (outer.attrs.type) break;
+    }
+    const start = Number(node.attrs.start);
+    return { start: Number.isInteger(start) && start >= 0 ? start : 1, fixed };
+  }
+  return null;
 }
 
 /** Today's date, as text where the cursor is. */

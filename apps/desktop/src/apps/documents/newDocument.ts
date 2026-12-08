@@ -1,7 +1,8 @@
 /**
- * What a new, empty document starts with. Today that is its paper: the size
- * people print on where the writer is (A4 nearly everywhere, US Letter in
- * the countries that use it).
+ * What a new, empty document starts with: its paper, the size people print
+ * on where the writer is (A4 nearly everywhere, US Letter in the countries
+ * that use it), unless the writer has chosen a starting point of their own
+ * on this device (newDocDefaults.ts: paper, margins and body text).
  *
  * It is written INTO the document as it is made, so everyone who opens it
  * sees the same sheet, whatever their own device says. A document that says
@@ -18,6 +19,7 @@ import { documentsApi } from "./api";
 import { b64encode } from "./collab";
 import { docMapsUpdate, type DocMapsSnapshot } from "./docMaps";
 import { useLocalDocs } from "./local";
+import { readNewDocDefaults } from "./newDocDefaults";
 
 /** Where US Letter is the usual paper (Unicode's CLDR list). Everywhere
  *  else prints on A4. */
@@ -44,7 +46,10 @@ export function regionPaper(): RegionPaper {
 
 /** What a new document of this kind is given before a word is written. */
 export function newDocumentMaps(format: string): DocMapsSnapshot {
-  return format === "none" ? { settings: { pageSize: regionPaper() } } : {};
+  if (format !== "none") return {};
+  const own = readNewDocDefaults();
+  if (!own) return { settings: { pageSize: regionPaper() } };
+  return { settings: { ...own.settings }, ...(own.fonts ? { fonts: { ...own.fonts } } : {}) };
 }
 
 /** A new, empty document on this device. */

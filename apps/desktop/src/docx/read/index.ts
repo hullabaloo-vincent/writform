@@ -242,6 +242,7 @@ export async function readDocx(buffer: ArrayBuffer | Uint8Array, opts: DocxReadO
     const start = int(child(reader.sects[0] ?? sect, "w:pgNumType")?.attrs["w:start"]);
     if (start !== undefined) settings.pnStart = start;
     if (child(sect, "w:lnNumType")) settings.lineNumbers = true;
+    if (reader.tocPlain) settings.tocNumbers = false;
     // The document's first page is the first section's.
     if (onOff(reader.sects[0] ?? sect, "w:titlePg")) settings.hfFirst = true;
 

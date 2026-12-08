@@ -9980,8 +9980,8 @@ input[type="checkbox"] {
   position: fixed;
   z-index: 40;
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  flex-direction: column;
+  gap: 10px;
   padding: 10px;
   background: var(--wf-bg-raised);
   border: 1px solid var(--wf-border);
@@ -10001,6 +10001,33 @@ input[type="checkbox"] {
 
 .wf-goal-pop input {
   width: 110px;
+}
+
+.wf-goal-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* The character count, over the goal. */
+.wf-goal-chars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--wf-border);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.wf-goal-chars b {
+  font-weight: 600;
+}
+.wf-goal-chars-head {
+  color: var(--wf-text-dim);
+  font-size: 11.5px;
+}
+.wf-goal-chars-head:not(:first-child) {
+  margin-top: 6px;
 }
 
 /* ---- keyboard shortcuts overlay ---- */
@@ -10955,6 +10982,14 @@ body {
   font-size: 11px;
   line-height: 1.4;
   color: var(--wf-text-dim);
+}
+
+/* Buttons that act on the whole of a part ("Use this for new documents"). */
+.wf-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
 }
 
 .wf-inspector-foot {
@@ -14447,6 +14482,10 @@ body {
 .wf-fmt-none .ProseMirror ul[data-marker="check"] {
   list-style-type: "✓  ";
 }
+/* A bullet of the writer's own: the list says which character. */
+.wf-fmt-none .ProseMirror ul[data-marker^="ch:"] {
+  list-style-type: var(--wf-bullet, disc);
+}
 /* "1.", "1.1.", "1.1.1.": a list of type legal, and the plain numbered
    lists inside it. */
 .wf-fmt-none .ProseMirror ol[type="legal"],
@@ -14606,6 +14645,28 @@ body {
 .wf-marker-sample {
   display: inline-block;
   width: 1.4em;
+  text-align: center;
+}
+/* A field in a menu: "Your own" bullet, a list's "Start at". */
+.wf-flyout-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 10px 5px 28px;
+  font-size: 13px;
+}
+.wf-flyout-field input {
+  width: 64px;
+}
+.wf-flyout-field input.wf-own-bullet {
+  width: 44px;
+  padding: 3px 6px;
+  border: 1px solid var(--wf-border);
+  border-radius: 5px;
+  background: var(--wf-bg);
+  color: var(--wf-text);
+  font: inherit;
   text-align: center;
 }
 
@@ -15210,6 +15271,40 @@ body {
 }
 .ProseMirror [data-align="right"] > .wf-img-caption {
   text-align: right;
+}
+
+/* A picture being stored (pasted or dropped): a dimmed preview where it
+   will go. It is a decoration, never part of the document. */
+.ProseMirror .wf-pic-pending {
+  display: block;
+  margin: 0.5em 0;
+  text-indent: 0;
+  opacity: 0.45;
+  user-select: none;
+  pointer-events: none;
+}
+.ProseMirror .wf-pic-pending > img {
+  display: block;
+  max-width: min(100%, 360px);
+  max-height: 260px;
+  border-radius: 2px;
+}
+.ProseMirror .wf-pic-pending.plain {
+  width: max-content;
+  max-width: 100%;
+  padding: 0.6em 1em;
+  border: 1px dashed currentColor;
+  border-radius: 4px;
+  font: 13px/1.4 var(--wf-font, system-ui, sans-serif);
+  font-style: normal;
+}
+/* Where files held over the text would land (the desktop app). */
+.ProseMirror .wf-pic-dropline {
+  display: block;
+  height: 0;
+  margin: -1px 0;
+  border-top: 2px solid var(--wf-accent);
+  pointer-events: none;
 }
 
 /* ==== Ribbon: tabs that come and go; the section form ==== */

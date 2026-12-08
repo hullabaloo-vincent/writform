@@ -12,6 +12,7 @@ import { b64decode } from "../src/apps/documents/collab";
 import { DEFAULT_SETTINGS, pageDims, readDocSettings } from "../src/apps/documents/docSettings";
 import { convertFile } from "../src/apps/documents/import/importFile";
 import { useLocalDocs } from "../src/apps/documents/local";
+import { forgetNewDocDefaults, isNewDocDefault, keepNewDocDefaults, newDocDefaultsOf, readNewDocDefaults } from "../src/apps/documents/newDocDefaults";
 import { createBlankOnDevice, createBlankOnServer, LETTER_REGIONS, newDocumentMaps, paperForLocales, regionPaper } from "../src/apps/documents/newDocument";
 import { EDITOR_PROPS, textLanguage } from "../src/apps/documents/shell/hooks";
 import { docContentExtensions } from "../src/editor/schema/content";
@@ -43,6 +44,49 @@ check("the device's own languages are read", regionPaper() === "a4");
 check("a new Document is given that paper", JSON.stringify(newDocumentMaps("none")) === JSON.stringify({ settings: { pageSize: "a4" } }));
 check("a screenplay, a play, a poem and a manuscript keep their own sheets", ["screenplay", "stageplay", "poetry", "manuscript"].every((f) => Object.keys(newDocumentMaps(f)).length === 0));
 check("a document that says nothing still reads as Letter", DEFAULT_SETTINGS.pageSize === "letter");
+
+// ------------------------------------------------------------ a start of the writer's own
+
+{
+  const mine = { ...DEFAULT_SETTINGS, pageSize: "letter", landscape: true, mt: 0.75, ml: 1.25, bodyFont: "lora", bodySize: 11, bodyLine: 1.5, hyphenate: true, lineNumbers: true, subject: "Private", headerC: "Draft" };
+  check("nothing is kept until it is asked for", readNewDocDefaults() === null && !isNewDocDefault(mine));
+  const kept = newDocDefaultsOf(mine);
+  check("what is kept is the paper, the margins and the body text", JSON.stringify(kept.settings) === JSON.stringify({ pageSize: "letter", landscape: true, mt: 0.75, ml: 1.25, bodyFont: "lora", bodySize: 11, bodyLine: 1.5 }), JSON.stringify(kept.settings));
+  check("and nothing else of the document", !("hyphenate" in kept.settings) && !("subject" in kept.settings) && !("headerC" in kept.settings) && !("mr" in kept.settings));
+  check("a paper of its own size keeps the size", newDocDefaultsOf({ ...DEFAULT_SETTINGS, pageSize: "custom", pw: 6, ph: 9 }).settings.pw === 6 && !("pw" in newDocDefaultsOf({ ...DEFAULT_SETTINGS, pw: 6 }).settings));
+  check("a font that is not the app's own keeps its record", JSON.stringify(newDocDefaultsOf({ ...DEFAULT_SETTINGS, bodyFont: "g-inter" }, '{"n":"Inter"}').fonts) === JSON.stringify({ "g-inter": '{"n":"Inter"}' }) && newDocDefaultsOf(DEFAULT_SETTINGS, '{"n":"Inter"}').fonts === undefined);
+
+  check("it is kept on this device", keepNewDocDefaults(mine) && isNewDocDefault(mine) && !isNewDocDefault({ ...mine, mt: 1 }));
+  check("a change to what is not kept is still the same start", isNewDocDefault({ ...mine, subject: "Another", hyphenate: false }));
+  const maps = newDocumentMaps("none");
+  check("a new Document starts with it, whatever the region's paper", JSON.stringify(maps) === JSON.stringify({ settings: { pageSize: "letter", landscape: true, mt: 0.75, ml: 1.25, bodyFont: "lora", bodySize: 11, bodyLine: 1.5 } }), JSON.stringify(maps));
+  check("the other kinds of document do not", ["screenplay", "stageplay", "poetry", "manuscript"].every((f) => Object.keys(newDocumentMaps(f)).length === 0));
+  {
+    const ydoc = new Y.Doc();
+    const id = await (async () => {
+      const made = newDocumentMaps("none");
+      for (const [name, values] of Object.entries(made)) for (const [k, v] of Object.entries(values ?? {})) ydoc.getMap(name).set(k, v);
+      return readDocSettings(ydoc);
+    })();
+    check("and reads back as that page", id.landscape === true && id.mt === 0.75 && id.ml === 1.25 && id.mr === DEFAULT_SETTINGS.mr && id.bodyFont === "lora" && id.bodySize === 11 && id.bodyLine === 1.5 && id.hyphenate === false);
+    ydoc.destroy();
+  }
+
+  keepNewDocDefaults({ ...DEFAULT_SETTINGS, bodyFont: "g-inter" }, '{"n":"Inter"}');
+  check("with its font's record beside it", JSON.stringify(newDocumentMaps("none").fonts) === JSON.stringify({ "g-inter": '{"n":"Inter"}' }));
+
+  // What is stored is a hint, checked each time it is read.
+  localStorage.setItem("wf-new-doc-defaults", JSON.stringify({ settings: { pageSize: "a4", mt: 99, bodySize: "big", bodyLine: 1.5, hyphenate: true, pnStart: 7 } }));
+  check("a value that makes no sense is left to the usual, and nothing else comes in", JSON.stringify(readNewDocDefaults()?.settings) === JSON.stringify({ pageSize: "a4", bodyLine: 1.5 }), JSON.stringify(readNewDocDefaults()?.settings));
+  localStorage.setItem("wf-new-doc-defaults", "{not json");
+  check("something unreadable is nothing", readNewDocDefaults() === null && JSON.stringify(newDocumentMaps("none")) === JSON.stringify({ settings: { pageSize: "a4" } }));
+  localStorage.setItem("wf-new-doc-defaults", JSON.stringify({ settings: { pageSize: "tabloid-x" } }));
+  check("nor is a paper nobody knows", readNewDocDefaults() === null);
+
+  keepNewDocDefaults(mine);
+  forgetNewDocDefaults();
+  check("forgotten, a new Document is the region's again", readNewDocDefaults() === null && JSON.stringify(newDocumentMaps("none")) === JSON.stringify({ settings: { pageSize: "a4" } }));
+}
 
 // ------------------------------------------------------------ on this device
 

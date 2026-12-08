@@ -3,7 +3,7 @@
  *  bindings). The Documents sections are made from the editor's own command
  *  list, which a harness holds to the keys that really work. */
 
-import { EDITOR_COMMANDS, isMacLike, keyCaps, keyLabel, keysOf, type CommandGroup } from "../editor/commands/catalog";
+import { EDITOR_COMMANDS, isMacLike, keyCaps, keyLabel, keysFor, offered, openFormatNow, type CommandGroup } from "../editor/commands/catalog";
 
 export interface ShortcutRow {
   keys: string[];
@@ -23,14 +23,20 @@ const shift = isMac ? "⇧" : "Shift";
 
 const DOCUMENT_GROUPS: CommandGroup[] = ["Text", "Paragraph", "Lists", "Insert", "Page and view", "Review", "Find and undo", "While typing"];
 
-/** Every command of the document editor that has a key, by its group. */
-export function documentSections(): ShortcutSection[] {
+/**
+ * Every command of the document editor that has a key, by its group: with
+ * the keys of the kind of document that is open (a Document's are Word's),
+ * and of a Document when none is. A command with two keys has a row each.
+ */
+export function documentSections(format: string = openFormatNow() ?? "none", mac = isMac): ShortcutSection[] {
   const out: ShortcutSection[] = [];
   for (const group of DOCUMENT_GROUPS) {
     const rows: ShortcutRow[] = [];
     for (const row of EDITOR_COMMANDS) {
-      const key = row.group === group ? keysOf(row, isMac) : null;
-      if (key) rows.push({ keys: keyCaps(key, isMac), what: row.label });
+      if (row.group !== group) continue;
+      // (With a document open, only what its kind has. Any level: the sheet is not told it.)
+      if (openFormatNow() !== null && !offered(row, format, Infinity)) continue;
+      for (const key of keysFor(row, format, mac)) rows.push({ keys: keyCaps(key, mac), what: row.label });
     }
     if (rows.length) out.push({ title: `Documents: ${group}`, rows });
   }
@@ -43,6 +49,7 @@ export function shortcutSections(): ShortcutSection[] {
       title: "Everywhere",
       rows: [
         { keys: [mod, "K"], what: "Jump anywhere / run a command" },
+        { keys: [mod, shift, "P"], what: "The same, also while writing in a Document" },
         { keys: [mod, "/"], what: "This cheat sheet" },
         { keys: ["Esc"], what: "Close the topmost dialog" },
       ],

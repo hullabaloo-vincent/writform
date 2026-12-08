@@ -1,10 +1,11 @@
 import type { Editor } from "@tiptap/react";
 import { Link2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { create } from "zustand";
 
 import { applyLink, normalizeHref, removeLink } from "../format/commands";
 import { Flyout } from "./Flyout";
-import { withKeys } from "../commands/catalog";
+import { titleFor } from "../commands/catalog";
 
 function LinkForm({ editor, close }: { editor: Editor; close: () => void }) {
   const current = (editor.getAttributes("link").href as string | undefined) ?? "";
@@ -81,12 +82,16 @@ function LinkForm({ editor, close }: { editor: Editor; close: () => void }) {
   );
 }
 
+/** The link form asked for from somewhere else (a key, the command list):
+ *  whichever ribbon is on the page opens it. `n` changes with every ask. */
+export const useLinkAsk = create<{ n: number; ask: () => void }>((set) => ({ n: 0, ask: () => set((s) => ({ n: s.n + 1 })) }));
+
 /** The Link button: an address (and, with nothing selected, the words to
  *  show). On a link already, it edits or removes it. */
 export function LinkFlyout({ editor, openSignal, label }: { editor: Editor; openSignal?: number; label?: string }) {
   return (
     <Flyout
-      title={withKeys("Link", "Mod-Shift-k")}
+      title={titleFor("doc.link", "none")}
       icon={<Link2 size={15} />}
       label={label}
       caret={false}

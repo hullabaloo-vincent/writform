@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 import { registerCommands } from "../../platform/registry";
 import type { Command } from "../../platform/types";
-import { keyLabel, keysOf, offered } from "./catalog";
+import { keyLabel, keysOf, offered, setOpenFormat } from "./catalog";
 import { canRun, runCommand, RUNNABLE, type CommandCtx } from "./run";
 
 /**
@@ -20,10 +20,15 @@ export function useEditorCommands(editor: Editor | null, ctx: CommandCtx): void 
     latest.current = ctx;
   });
   const format = ctx.format;
+  // (The shortcut sheet shows the keys of the kind that is open.)
+  useEffect(() => {
+    setOpenFormat(format);
+    return () => setOpenFormat(null);
+  }, [format]);
   useEffect(() => {
     if (!editor) return;
     const commands: Omit<Command, "appId">[] = RUNNABLE.map((row) => {
-      const key = keysOf(row);
+      const key = keysOf(row, undefined, format);
       return {
         id: row.id,
         title: row.label,
