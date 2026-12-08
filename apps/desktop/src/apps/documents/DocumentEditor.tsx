@@ -117,7 +117,8 @@ import { useLocalDocs } from "./local";
 import { OutlinePanel } from "./OutlinePanel";
 import { SendToCanvasDialog } from "./SendToCanvasDialog";
 import { countDocChars, countDocWords, countRangeChars, countRangeWords, type CharCount } from "./stats";
-import { ExportMenu, WORD_EXPORT, type ExportItem } from "./shell/ExportMenu";
+import { cleanExportTitle, ExportMenu, WORD_EXPORT, wordExportTitle, type ExportItem } from "./shell/ExportMenu";
+import { commentsForWord } from "./wordComments";
 import { CommandKeys } from "../../editor/commands/CommandKeys";
 import type { CommandCtx, ShellActions } from "../../editor/commands/run";
 import { useEditorCommands } from "../../editor/commands/useEditorCommands";
@@ -594,6 +595,12 @@ function EditorInner({
   const openPrint = useCallback(() => setPrintOpen(true), []);
   usePrintShortcut(canPrint && !!editor, openPrint);
 
+  // The threads as they are when an export is asked for.
+  const threadsRef = useRef(state.threads);
+  useEffect(() => {
+    threadsRef.current = state.threads;
+  }, [state.threads]);
+  const commented = state.threads.length > 0;
   const exportItems: ExportItem[] = useMemo(() => {
     const run = (kind: "pdf" | "booklet" | "docx" | "docx-clean") => async () => {
       if (!editor) return;
@@ -605,6 +612,17 @@ function EditorInner({
         kind,
         format === "none" ? docSettings : undefined,
         docStyles.overrides,
+        kind === "docx"
+          ? commentsForWord(
+              editor.state.doc,
+              threadsRef.current.map((t) => ({
+                range: resolveThreadRange(editor, t),
+                resolved: t.resolved,
+                messages: t.messages.map((m) => ({ content: m.content, created_at: m.created_at, author: m.author.display_name || m.author.username })),
+              })),
+              author ?? "",
+            )
+          : undefined,
       );
     };
     return [
@@ -620,8 +638,8 @@ function EditorInner({
               run: run("booklet"),
             },
           ]),
-      { label: WORD_EXPORT, ...(tracked ? { title: "Suggested changes become Word's tracked changes" } : {}), run: run("docx") },
-      ...(tracked ? [{ label: "Export Word (clean copy)", title: "The text as it would be with every suggestion accepted", run: run("docx-clean") }] : []),
+      { label: WORD_EXPORT, ...(wordExportTitle(tracked, commented) ? { title: wordExportTitle(tracked, commented) } : {}), run: run("docx") },
+      ...(tracked || commented ? [{ label: "Export Word (clean copy)", title: cleanExportTitle(tracked, commented), run: run("docx-clean") }] : []),
       ...(format === "manuscript" && editor
         ? bookExportItems(setBookExport, async () => {
             const { exportSubmissionDocx } = await import("../../book/exportBook");
@@ -639,7 +657,7 @@ function EditorInner({
           ]
         : []),
     ];
-  }, [editor, meta.title, format, docSettings, docStyles.overrides, readonly, bookRef, tracked]);
+  }, [editor, meta.title, format, docSettings, docStyles.overrides, readonly, bookRef, tracked, commented, author]);
 
   /** Delete: to Recently Deleted with Undo (servers that predate it delete
    *  for good, so they still ask first). Unsent edits go out first, so the

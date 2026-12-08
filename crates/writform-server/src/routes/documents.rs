@@ -2558,6 +2558,20 @@ pub async fn list_threads(
     Ok(Json(threads))
 }
 
+/// The most of a thread's quoted words that is kept, in bytes.
+const MAX_THREAD_EXCERPT: usize = 500;
+
+/// The excerpt cut to at most `MAX_THREAD_EXCERPT` bytes without splitting
+/// a character (`String::truncate` panics off a boundary, which any text
+/// past plain ASCII can land on).
+fn clip_excerpt(excerpt: &str) -> String {
+    let mut end = excerpt.len().min(MAX_THREAD_EXCERPT);
+    while !excerpt.is_char_boundary(end) {
+        end -= 1;
+    }
+    excerpt[..end].to_string()
+}
+
 pub async fn create_thread(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -2573,11 +2587,7 @@ pub async fn create_thread(
             "feedback must be 1-4000 characters",
         ));
     }
-    let excerpt = req.excerpt.as_deref().map(|e| {
-        let mut e = e.to_string();
-        e.truncate(500);
-        e
-    });
+    let excerpt = req.excerpt.as_deref().map(clip_excerpt);
 
     let now = now_millis();
     let mut tx = state.pool.begin().await?;
@@ -2744,8 +2754,22 @@ pub async fn delete_thread(
 
 #[cfg(test)]
 mod tests {
-    use super::change_stats;
+    use super::{change_stats, clip_excerpt};
     use serde_json::json;
+
+    #[test]
+    fn a_long_excerpt_is_cut_between_characters() {
+        assert_eq!(clip_excerpt("short"), "short");
+        assert_eq!(clip_excerpt(&"a".repeat(600)).len(), 500);
+        // "é" is two bytes: after one "a" byte 500 falls inside a letter.
+        let accented = format!("a{}", "é".repeat(300));
+        let cut = clip_excerpt(&accented);
+        assert_eq!(cut.len(), 499);
+        assert!(accented.starts_with(&cut));
+        // Four-byte characters, and a cut that lands exactly on a boundary.
+        assert_eq!(clip_excerpt(&"😀".repeat(200)).chars().count(), 125);
+        assert_eq!(clip_excerpt(&"文".repeat(400)).len(), 498);
+    }
 
     fn document(lines: &[&str]) -> String {
         json!({

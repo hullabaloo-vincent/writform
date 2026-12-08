@@ -23,7 +23,15 @@ export interface FileRevs {
 }
 
 export type Inline =
-  | { t: "text"; text: string; props: RProps; href?: string; rev?: FileRevs }
+  | {
+      t: "text";
+      text: string;
+      props: RProps;
+      href?: string;
+      rev?: FileRevs;
+      /** The comments on it: their ids in order, a space between. */
+      c?: string;
+    }
   | { t: "break" }
   | {
       t: "image";
@@ -211,6 +219,14 @@ export class BodyReader {
   track = false;
   /** The tracked change being read inside of. */
   private rev: FileRevs = {};
+  /** The comments whose words are wanted, by id (null: none are). */
+  comments: Set<string> | null = null;
+  /** The comments being read inside of. */
+  private commented: string[] = [];
+  /** Comments whose range held some words. */
+  private worded = new Set<string>();
+  /** Comments set at a point with no words before it: the next word is theirs. */
+  private pointed: string[] = [];
 
   private fields: Field[] = [];
   private pendingBreak = false;
@@ -335,9 +351,22 @@ export class BodyReader {
     if (block.rows.length) this.target.push(block);
   }
 
+  /** A comment's range starts or ends here. */
+  private commentEdge(node: XNode): void {
+    const id = node.attrs["w:id"];
+    if (id === undefined || !this.comments?.has(id)) return;
+    if (node.name === "w:commentRangeStart") {
+      if (!this.commented.includes(id)) this.commented = [...this.commented, id];
+    } else this.commented = this.commented.filter((x) => x !== id);
+  }
+
   private blocks(container: XNode): void {
     for (const node of container.children) {
       switch (node.name) {
+        case "w:commentRangeStart":
+        case "w:commentRangeEnd":
+          this.commentEdge(node);
+          break;
         case "w:p":
           this.paragraph(node);
           break;
@@ -410,6 +439,18 @@ export class BodyReader {
     const hasInk = (inlines: Inline[]) =>
       inlines.some((n) => n.t === "image" || n.t === "field" || n.t === "note" || (n.t === "text" && n.text.trim() !== ""));
 
+    const putText = (text: string, rp: RProps, own: string | undefined, also: string[] = []) => {
+      const href = this.href(own);
+      const rev = this.rev.ins || this.rev.del ? this.rev : undefined;
+      const ids = this.commented.length || also.length ? [...new Set([...this.commented, ...also])].sort().join(" ") : undefined;
+      for (const id of this.commented) this.worded.add(id);
+      const last = cur().inlines[cur().inlines.length - 1];
+      // Word splits a sentence into many runs (spelling state, revision
+      // ids); equal neighbours are one run.
+      if (last?.t === "text" && last.href === href && last.c === ids && sameRun(last.props, rp) && sameRev(last.rev, rev)) last.text += text;
+      else cur().inlines.push({ t: "text", text, props: rp, ...(href ? { href } : {}), ...(rev ? { rev } : {}), ...(ids ? { c: ids } : {}) });
+    };
+
     const pushText = (text: string, rp: RProps, own?: string) => {
       if (!text) return;
       if (!this.visible()) {
@@ -417,13 +458,34 @@ export class BodyReader {
         return;
       }
       if (rp.hidden) return;
-      const href = this.href(own);
-      const rev = this.rev.ins || this.rev.del ? this.rev : undefined;
-      const last = cur().inlines[cur().inlines.length - 1];
-      // Word splits a sentence into many runs (spelling state, revision
-      // ids); equal neighbours are one run.
-      if (last?.t === "text" && last.href === href && sameRun(last.props, rp) && sameRev(last.rev, rev)) last.text += text;
-      else cur().inlines.push({ t: "text", text, props: rp, ...(href ? { href } : {}), ...(rev ? { rev } : {}) });
+      // A comment set at a point before any words has the first word after it.
+      const word = this.pointed.length ? /^\s*\S+/.exec(text) : null;
+      if (word) {
+        const ids = this.pointed;
+        this.pointed = [];
+        putText(word[0], rp, own, ids);
+        text = text.slice(word[0].length);
+        if (!text) return;
+      }
+      putText(text, rp, own);
+    };
+
+    // A comment with no words in its range, or no range at all (some programs
+    // set one at a point): it is on the word before it.
+    const commentPoint = (id: string) => {
+      const inlines = cur().inlines;
+      const last = inlines[inlines.length - 1];
+      const word = last?.t === "text" ? /\S+\s*$/.exec(last.text) : null;
+      if (last?.t !== "text" || !word) {
+        this.pointed.push(id);
+        return;
+      }
+      const ids = [...new Set([...(last.c ? last.c.split(" ") : []), id])].sort().join(" ");
+      const tail = { ...last, text: last.text.slice(word.index), c: ids };
+      if (word.index > 0) {
+        last.text = last.text.slice(0, word.index);
+        inlines.push(tail);
+      } else inlines[inlines.length - 1] = tail;
     };
 
     const pageBreak = () => {
@@ -621,6 +683,11 @@ export class BodyReader {
           if (top && top.phase === "instr") top.instr += c.text;
           break;
         }
+        case "w:commentReference": {
+          const id = c.attrs["w:id"];
+          if (id !== undefined && this.comments?.has(id) && !this.worded.has(id) && this.visible()) commentPoint(id);
+          break;
+        }
         case "w:footnoteReference":
         case "w:endnoteReference": {
           const kind = c.name === "w:footnoteReference" ? "foot" : "end";
@@ -633,6 +700,7 @@ export class BodyReader {
           // What the note says: its paragraphs as one run of text.
           const sub = new BodyReader(this.styles, this.numbering, this.theme, new Map());
           sub.track = this.track;
+          sub.comments = this.comments;
           sub.read(body);
           const inlines: Inline[] = [];
           sub.paras.forEach((para, i) => {
@@ -662,6 +730,10 @@ export class BodyReader {
         switch (c.name) {
           case "w:r":
             run(c, own);
+            break;
+          case "w:commentRangeStart":
+          case "w:commentRangeEnd":
+            this.commentEdge(c);
             break;
           case "w:hyperlink": {
             const id = c.attrs["r:id"];

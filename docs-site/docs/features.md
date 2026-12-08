@@ -894,7 +894,16 @@ submission manuscript.
   and list in the order they appear in the text. Click a highlighted
   passage to open its thread. The highlighter button in the panel header
   shows or hides the anchor highlights. On-device documents have the same
-  panel as **Notes**: comments to your future editing self.
+  panel as **Notes**: comments to your future editing self. **Comments
+  travel to and from Word.** Importing a Word file keeps its comments on
+  their words, with their replies and whether they were resolved. Each
+  one starts with a line that names who wrote it in Word and when,
+  because a comment here belongs to the account that made it. The note
+  after the import says how many were kept. *Export Word* writes every
+  thread as a Word comment on the same words. *Export Word (clean copy)*
+  leaves them out. Files from Google Docs and LibreOffice work the same
+  way. A comment whose words cannot be found for certain is kept as a
+  note on the whole document. It is never set on other words.
 - **Edit a PDF** (pick a PDF with Import and choose **Edit this PDF**): the
   PDF opens as the PDF it is, to read, search and change. **Pages**: move
   them by dragging in the list, turn them, copy them, take them out, add an
@@ -935,7 +944,8 @@ submission manuscript.
   page setup (see above), and says what it couldn't keep yet: text boxes
   arrive as their text, and a section break that doesn't start a page is
   left out. Word's tracked changes come in as suggested changes, under the
-  names Word has for them. A Word *manuscript* arrives as a Manuscript with
+  names Word has for them. Word's comments come in as comment threads (see
+  Feedback threads). A Word *manuscript* arrives as a Manuscript with
   its chapters detected.
 - **Booklet export** (Document and scripted formats): beside the straight PDF,
   "Export booklet PDF" imposes pages for saddle stitching, with two per

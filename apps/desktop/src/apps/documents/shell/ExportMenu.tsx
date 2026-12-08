@@ -6,6 +6,19 @@ import { InHeaderSheet } from "./HeaderTools";
 /** The plain Word export's label (other code finds the item by it). */
 export const WORD_EXPORT = "Export Word (.docx)";
 
+/** What the Word export says of itself, given what the document holds. */
+export function wordExportTitle(tracked: boolean, commented: boolean): string | undefined {
+  if (tracked && commented) return "Suggested changes become Word's tracked changes and comments become Word comments";
+  if (tracked) return "Suggested changes become Word's tracked changes";
+  return commented ? "Comments become Word comments" : undefined;
+}
+
+/** …and the clean copy. */
+export function cleanExportTitle(tracked: boolean, commented: boolean): string {
+  if (tracked && commented) return "The text as it would be with every suggestion accepted and without the comments";
+  return tracked ? "The text as it would be with every suggestion accepted" : "The text without the comments";
+}
+
 /** One export the menu offers. `run` builds and saves the file. */
 export interface ExportItem {
   label: string;

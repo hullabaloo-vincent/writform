@@ -7,6 +7,7 @@
 
 import type { JSONContent } from "@tiptap/core";
 
+import type { WordThread } from "../../docx/comments";
 import type { DocxMedia } from "../../docx/read";
 
 export interface DocxImport {
@@ -22,12 +23,14 @@ export interface DocxImport {
   media: DocxMedia[];
   /** What didn't come across, for the import toast. */
   warnings: string[];
+  /** The file's comments, when they were asked for. */
+  comments?: WordThread[];
 }
 
-export async function docxToContent(buffer: ArrayBuffer): Promise<DocxImport> {
+export async function docxToContent(buffer: ArrayBuffer, opts: { comments?: boolean } = {}): Promise<DocxImport> {
   try {
     const { readDocx } = await import("../../docx/read");
-    return await readDocx(buffer);
+    return await readDocx(buffer, opts.comments ? { comments: true } : {});
   } catch (error) {
     // Not a Word file at all says so itself; anything else is a file this
     // reader couldn't make sense of — said plainly rather than as a stack.

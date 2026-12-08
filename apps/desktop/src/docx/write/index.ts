@@ -42,6 +42,7 @@ import { catalogNow } from "../../fonts/catalog";
 import { DEFAULT_WORD_FONT, docxFontName, wordAltName, wordFamilyOf } from "../../fonts/docx";
 import { parseFontId } from "../../fonts/ids";
 import { knownFont, type FontCategory } from "../../fonts/registry";
+import { COMMENT_KEY, tagSpans, type WordNote } from "../comments";
 import { ordered, wrap } from "./order";
 
 /** Word's names for how notes are numbered. */
@@ -70,6 +71,17 @@ export interface DocxWriteOptions {
   /** The page each top-level heading (with text) lands on, in order — for
    *  a table of contents. Absent: Word fills the numbers in when asked. */
   tocPages?: string[];
+  /** Comment threads to write as Word comments: where the words of each
+   *  are (in characters of the document's text, see docx/comments.ts), or
+   *  null for one on no words, which is set at the start of the text. */
+  comments?: DocxComment[];
+}
+
+export interface DocxComment {
+  range: { start: number; end: number } | null;
+  resolved: boolean;
+  /** The comment, then its replies. */
+  notes: WordNote[];
 }
 
 /** Word's highlighter pens, by colour; any other colour is run shading. */
@@ -125,6 +137,17 @@ const NS =
   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
   'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const NS_MC = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
+const NS_W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+const NS_W15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+
+/** The threads a text node is marked with (see docx/comments.ts). */
+const commentIds = (node: JSONContent): string[] => {
+  const raw = node[COMMENT_KEY];
+  return typeof raw === "string" && raw ? raw.split(" ") : [];
+};
+/** The id of a comment's paragraph: eight hex digits, never 0. */
+const paraId = (n: number) => (n + 1).toString(16).toUpperCase().padStart(8, "0");
 
 const twips = (points: number) => Math.round(points * 20);
 const twipsIn = (inches: number) => Math.round(inches * 1440);
@@ -211,7 +234,7 @@ class Writer {
     this.relId += 1;
     const id = `rId${this.relId}`;
     this.rels.push(
-      `<Relationship Id="${id}" Type="${REL}/${type}" Target="${xmlEscape(target)}"${external ? ' TargetMode="External"' : ""}/>`,
+      `<Relationship Id="${id}" Type="${type.includes("://") ? type : `${REL}/${type}`}" Target="${xmlEscape(target)}"${external ? ' TargetMode="External"' : ""}/>`,
     );
     return id;
   }
@@ -225,6 +248,126 @@ class Writer {
   }
 
   // ---- runs
+
+  // ---- comments
+
+  /** The threads being written, and the first `w:id` of each (a reply has
+   *  an id of its own, and Word wants each set on the words). */
+  private threads: DocxComment[] = [];
+  private firstId: number[] = [];
+  /** How many pieces of text each thread still has to come, and where they
+   *  are: the text itself (null), or the one note that holds them all. */
+  private commentLeft = new Map<string, { left: number; home: JSONContent[] | null }>();
+  private commentOpen = new Set<string>();
+  /** Threads with no words to stand on: set where the text starts. */
+  private commentLoose: number[] = [];
+  /** How many of those there were. */
+  unplacedComments = 0;
+
+  /**
+   * Find where each thread's words are, before anything is written. The
+   * document's text nodes carry the threads' numbers (see `tagSpans`).
+   */
+  noteComments(doc: JSONContent, threads: DocxComment[]): void {
+    this.threads = threads;
+    let next = 0;
+    for (const thread of threads) {
+      this.firstId.push(next);
+      next += thread.notes.length;
+    }
+    const inText = new Map<string, number>();
+    const inNotes = new Map<string, Map<JSONContent[], number>>();
+    const walk = (node: JSONContent, note: JSONContent[] | null) => {
+      const inlineHome = node.type === "paragraph" || node.type === "heading" || node.type === "footnote";
+      const here = node.type === "footnote" ? (node.content ?? null) : note;
+      for (const kid of node.content ?? []) {
+        if (kid.type !== "text") {
+          walk(kid, here);
+          continue;
+        }
+        if (!inlineHome || !kid.text) continue;
+        for (const id of commentIds(kid)) {
+          if (here) {
+            const per = inNotes.get(id) ?? new Map<JSONContent[], number>();
+            per.set(here, (per.get(here) ?? 0) + 1);
+            inNotes.set(id, per);
+          } else inText.set(id, (inText.get(id) ?? 0) + 1);
+        }
+      }
+    };
+    walk(doc, null);
+    threads.forEach((thread, k) => {
+      if (!thread.notes.length) return;
+      const id = String(k);
+      const text = inText.get(id);
+      const note = inNotes.get(id)?.entries().next().value as [JSONContent[], number] | undefined;
+      if (text) this.commentLeft.set(id, { left: text, home: null });
+      else if (note) this.commentLeft.set(id, { left: note[1], home: note[0] });
+      else this.commentLoose.push(k);
+    });
+    this.unplacedComments = this.commentLoose.length;
+  }
+
+  private commentMarks(k: number, tag: "Start" | "End"): string {
+    let out = "";
+    for (let i = 0; i < this.threads[k].notes.length; i += 1) out += `<w:commentRange${tag} w:id="${this.firstId[k] + i}"/>`;
+    if (tag === "End") {
+      for (let i = 0; i < this.threads[k].notes.length; i += 1) out += `<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="${this.firstId[k] + i}"/></w:r>`;
+    }
+    return out;
+  }
+
+  /** The threads that have no words: as comments at this point. */
+  private looseComments(): string {
+    const loose = this.commentLoose;
+    this.commentLoose = [];
+    return loose.map((k) => this.commentMarks(k, "Start") + this.commentMarks(k, "End")).join("");
+  }
+
+  /** Ranges that never closed (their last words weren't written after
+   *  all), closed at the end of the text. And comments that never found a
+   *  paragraph to start in, in one of their own. */
+  closeComments(body: string): string {
+    let out = body;
+    const open = [...this.commentOpen].map((id) => this.commentMarks(Number(id), "End")).join("");
+    this.commentOpen.clear();
+    if (open) {
+      const at = out.lastIndexOf("</w:p>");
+      out = at < 0 ? `${out}<w:p>${open}</w:p>` : `${out.slice(0, at)}${open}${out.slice(at)}`;
+    }
+    const loose = this.looseComments();
+    return loose ? `<w:p>${loose}</w:p>${out}` : out;
+  }
+
+  /** `word/comments.xml` and `word/commentsExtended.xml`, or null. */
+  commentParts(): { comments: string; extended: string } | null {
+    if (!this.threads.some((t) => t.notes.length)) return null;
+    const fallback = this.opts.author?.trim() || "Author";
+    let comments = "";
+    let extended = "";
+    this.threads.forEach((thread, k) => {
+      const rootPara = paraId(this.firstId[k]);
+      thread.notes.forEach((note, i) => {
+        const id = this.firstId[k] + i;
+        const author = note.author.trim() || fallback;
+        const initials = author
+          .split(/\s+/)
+          .map((word) => [...word][0] ?? "")
+          .join("")
+          .slice(0, 4);
+        comments +=
+          `<w:comment w:id="${id}" w:author="${xmlEscape(author)}"${note.when ? ` w:date="${note.when}:00Z"` : ""} w:initials="${xmlEscape(initials)}">` +
+          `<w:p w14:paraId="${paraId(id)}"><w:pPr><w:pStyle w:val="CommentText"/></w:pPr>` +
+          `<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:annotationRef/></w:r>` +
+          `<w:r>${this.textXml(note.text)}</w:r></w:p></w:comment>`;
+        extended += `<w15:commentEx w15:paraId="${paraId(id)}"${i > 0 ? ` w15:paraIdParent="${rootPara}"` : ""} w15:done="${thread.resolved ? 1 : 0}"/>`;
+      });
+    });
+    return {
+      comments: `${XML_HEAD}<w:comments ${NS} ${NS_MC} xmlns:w14="${NS_W14}" mc:Ignorable="w14">${comments}</w:comments>`,
+      extended: `${XML_HEAD}<w15:commentsEx ${NS_MC} xmlns:w15="${NS_W15}" mc:Ignorable="w15">${extended}</w15:commentsEx>`,
+    };
+  }
 
   // ---- tracked changes
 
@@ -316,7 +459,10 @@ class Writer {
   }
 
   private runs(nodes: JSONContent[] | undefined, face: Face, plainLinks = false): string {
-    let out = "";
+    // (A note's words are a part of their own: only comments that are
+    // wholly inside this note are set here.)
+    const home = plainLinks ? (nodes ?? null) : null;
+    let out = !plainLinks && this.commentLoose.length ? this.looseComments() : "";
     // Adjacent runs under one link share a single w:hyperlink.
     let open: string | null = null;
     const close = () => {
@@ -328,6 +474,12 @@ class Writer {
         close();
         out += this.tracked(this.noteRef(node), parseRevs(node.attrs?.tc));
         continue;
+      }
+      const mine = node.type === "text" && node.text && this.commentLeft.size ? commentIds(node).filter((id) => this.commentLeft.get(id)?.home === home) : [];
+      for (const id of mine) {
+        if (this.commentOpen.has(id)) continue;
+        this.commentOpen.add(id);
+        out += this.commentMarks(Number(id), "Start");
       }
       const marks: Marks = {};
       // A suggested change: Word's tracked insertion or deletion.
@@ -376,6 +528,14 @@ class Writer {
       const rPr = this.rPr(marks, face);
       if (node.type === "hardBreak") out += this.tracked(`<w:r>${rPr}<w:br/></w:r>`, changed);
       else if (node.type === "text" && node.text) out += this.tracked(`<w:r>${rPr}${this.textXml(node.text, !!revs.del)}</w:r>`, changed);
+      for (const id of mine) {
+        const state = this.commentLeft.get(id)!;
+        state.left -= 1;
+        if (state.left > 0) continue;
+        this.commentLeft.delete(id);
+        this.commentOpen.delete(id);
+        out += this.commentMarks(Number(id), "End");
+      }
     }
     close();
     return out;
@@ -1113,6 +1273,17 @@ function stylesXml(opts: DocxWriteOptions, writer: Writer): string {
     if (info.builtin) continue;
     out.push(lookStyleXml(customStyleId(info.id), xmlEscape(info.name), styles.look(info.id), writer, body, { priority: 40 }));
   }
+  // Comments, when the file has any: as Word styles its own.
+  if (opts.comments?.some((t) => t.notes.length)) {
+    out.push(
+      styleXml("CommentText", "annotation text", {
+        priority: 99,
+        pPr: { spacing: '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>', ind: '<w:ind w:firstLine="0"/>' },
+        rPr: { sz: '<w:sz w:val="20"/>', szCs: '<w:szCs w:val="20"/>' },
+      }),
+      styleXml("CommentReference", "annotation reference", { type: "character", priority: 99, rPr: { sz: '<w:sz w:val="16"/>', szCs: '<w:szCs w:val="16"/>' } }),
+    );
+  }
   // Notes: small, single spaced; their numbers raised.
   const noteSize = Math.max(7, Math.round(size * 0.85 * 2) / 2);
   for (const kind of ["Footnote", "Endnote"]) {
@@ -1195,11 +1366,17 @@ export interface DocxWritten {
   bytes: Uint8Array;
   /** Pictures left out because their bytes weren't supplied. */
   missingImages: number;
+  /** Comments whose words weren't found: set at the start of the text. */
+  unplacedComments: number;
 }
 
-export async function writeDocx(doc: JSONContent, opts: DocxWriteOptions): Promise<DocxWritten> {
+export async function writeDocx(source: JSONContent, opts: DocxWriteOptions): Promise<DocxWritten> {
   const zip = new JSZip();
   const writer = new Writer(opts);
+  // Each thread's number goes on the text it is about.
+  const threads = (opts.comments ?? []).filter((t) => t.notes.length);
+  const doc = threads.length ? tagSpans(source, threads.flatMap((t, k) => (t.range ? [{ id: String(k), ...t.range }] : []))) : source;
+  if (threads.length) writer.noteComments(doc, threads);
   writer.noteBreaks(doc);
   const screenplay = opts.format === "screenplay";
   const s: DocSettings = opts.settings ?? {
@@ -1308,6 +1485,16 @@ export async function writeDocx(doc: JSONContent, opts: DocxWriteOptions): Promi
     else body += `${writer.block(node)}<w:p><w:pPr>${TINY}${xml}</w:pPr></w:p>`;
   });
   const sectPr = sectXml(current);
+  body = writer.closeComments(body);
+  const commentParts = writer.commentParts();
+  if (commentParts) {
+    writer.rel("comments", "comments.xml");
+    zip.file("word/comments.xml", commentParts.comments);
+    overrides.push(`<Override PartName="/word/comments.xml" ContentType="${CT}.comments+xml"/>`);
+    writer.rel("http://schemas.microsoft.com/office/2011/relationships/commentsExtended", "commentsExtended.xml");
+    zip.file("word/commentsExtended.xml", commentParts.extended);
+    overrides.push(`<Override PartName="/word/commentsExtended.xml" ContentType="${CT}.commentsExtended+xml"/>`);
+  }
 
   const numbering = writer.numberingXml();
   if (numbering) {
@@ -1408,7 +1595,7 @@ export async function writeDocx(doc: JSONContent, opts: DocxWriteOptions): Promi
   zip.file("word/_rels/document.xml.rels", writer.relsXml());
 
   const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
-  return { bytes, missingImages: writer.missingImages };
+  return { bytes, missingImages: writer.missingImages, unplacedComments: writer.unplacedComments };
 }
 
 /** Every image `src` in a document, in order. */

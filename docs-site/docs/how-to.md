@@ -204,7 +204,8 @@ you suggest. It is remembered for that document on that device, so you
 don't start editing by accident next time. Printing, PDFs and the word
 count use the text with the suggestions accepted. *Export Word* carries
 them as Word's tracked changes, and *Export Word (clean copy)* leaves them
-out. Taking back your own suggestion (Backspace over what you just typed)
+out. Comments go the same way: *Export Word* writes each thread as a Word
+comment, and the clean copy has none. Taking back your own suggestion (Backspace over what you just typed)
 simply removes it.
 
 ## Listen to a document
@@ -445,6 +446,12 @@ boxes, equations, drawn shapes). A table laid out wider than its page is
 made to fit, and a cell's own borders and a picture's outline and rounded
 corners are kept. A file that looks like a book comes in as a Manuscript
 with its chapters found.
+
+Comments an editor left in Word come in too. Open the comments panel to
+read them: each is on the words it was on, with its replies, and starts
+with the name of who wrote it in Word and when. To send your answers back,
+reply in the panel and choose **Export Word**. The file opens in Word with
+every thread as a comment.
 
 ## Bring in a PDF
 

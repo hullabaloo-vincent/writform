@@ -22,7 +22,9 @@ import { toast } from "../../../platform/toast";
 import { FORMAT_LABELS } from "../formats/elements";
 import { rtfToText } from "./rtf";
 
+import type { WordThread } from "../../../docx/comments";
 import { mapImages, type DocxMedia } from "../../../docx/read";
+import { commentsNote, countNotes, seedAnchors, storeLocalComments, storeServerComments, type SeededThread } from "../wordComments";
 import { docContentExtensions } from "../../../editor/schema/content";
 import { downlevelJson } from "../../../editor/schema/downlevel";
 import { levelOfJson } from "../../../editor/schema/levels";
@@ -54,6 +56,8 @@ interface ConvertedFile {
   summary: string | null;
   /** What didn't come across. */
   warnings: string[];
+  /** A Word file's comments: where the words of each are in `content`. */
+  comments?: WordThread[];
 }
 
 /** The toast after an import: what it became, and what was left behind. */
@@ -124,6 +128,7 @@ export async function convertFile(file: File): Promise<ConvertedFile> {
   let fileFonts: Record<string, string> = {};
   let fileStyles: Record<string, string> = {};
   let media: DocxMedia[] = [];
+  let comments: WordThread[] = [];
   const warnings: string[] = [];
   switch (ext) {
     case "txt":
@@ -137,8 +142,9 @@ export async function convertFile(file: File): Promise<ConvertedFile> {
     }
     case "docx": {
       const { docxToContent } = await import("../../../book/convert/docx");
-      const imported = await docxToContent(await file.arrayBuffer());
+      const imported = await docxToContent(await file.arrayBuffer(), { comments: true });
       content = imported.content;
+      comments = imported.comments ?? [];
       fileMeta = imported.meta;
       fileSettings = imported.settings;
       fileFonts = imported.fonts;
@@ -230,7 +236,9 @@ export async function convertFile(file: File): Promise<ConvertedFile> {
     }
   }
 
-  return { stem, content, suggestedFormat, maps, media, summary, warnings };
+  // (The comments keep the places their words had as the file was read.
+  // They are found again in the text as it ends up: see seedAnchors.)
+  return { stem, content, suggestedFormat, maps, media, summary, warnings, ...(comments.length ? { comments } : {}) };
 }
 
 /** Store a file's pictures as attachments and point the content at them.
@@ -265,6 +273,8 @@ export async function importFile(file: File): Promise<Document> {
       // formatting it knows; the rest is left out, and said.
       simplify: true,
       onSimplified: () => converted.warnings.push("some formatting left out (this server needs an update to hold it)"),
+      comments: converted.comments,
+      onComments: (kept, lost, loose) => converted.warnings.push(...commentsNote(kept, lost, loose)),
     },
   );
   const note = importNote(converted);
@@ -291,7 +301,20 @@ export async function importFileToLocal(file: File): Promise<string> {
   }
   if (failed) converted.warnings.push(`${failed} picture${failed === 1 ? "" : "s"} couldn't be stored`);
   const content = mapImages(converted.content, (src) => stored.get(src) ?? null);
-  await createLocalDocument(converted.stem, converted.suggestedFormat, content, converted.maps, id);
+  let seeded: SeededThread[] = [];
+  await createLocalDocument(converted.stem, converted.suggestedFormat, content, converted.maps, id, (doc, fragment, mapping) => {
+    seeded = seedAnchors(doc, fragment, mapping, converted.comments ?? []);
+  });
+  if (seeded.length) {
+    // The document is kept whatever becomes of its comments.
+    const loose = seeded.filter((t) => !t.anchor_b64).length;
+    try {
+      await storeLocalComments(id, seeded);
+      converted.warnings.push(...commentsNote(countNotes(seeded), 0, loose));
+    } catch {
+      converted.warnings.push(...commentsNote(0, countNotes(seeded), 0));
+    }
+  }
   const note = importNote(converted);
   if (note) toast(note, "success");
   return id;
@@ -313,6 +336,10 @@ export async function createServerDocument(
      *  updated), store a copy without it instead of refusing. */
     simplify?: boolean;
     onSimplified?: () => void;
+    /** A Word file's comments, to store as the document's threads, and
+     *  what became of them (comments kept, not stored, kept on no words). */
+    comments?: WordThread[];
+    onComments?: (kept: number, lost: number, loose: number) => void;
   } = {},
 ): Promise<Document> {
   // The document starts at the level its content needs — which the server
@@ -334,7 +361,9 @@ export async function createServerDocument(
   maps = await uploadDeviceCover(maps);
   // Build before creating the server row so an unexpectedly huge individual
   // block cannot leave an empty document behind.
-  const updates = buildImportSeedUpdates(content);
+  let seeded: SeededThread[] = [];
+  const wanted = opts.comments ?? [];
+  const updates = buildImportSeedUpdates(content, wanted.length ? (doc, fragment, mapping) => void (seeded = seedAnchors(doc, fragment, mapping, wanted)) : undefined);
   const mapsUpdate = docMapsUpdate(maps);
   if (mapsUpdate) updates.push(mapsUpdate);
   const level = levelOfJson(content);
@@ -344,11 +373,16 @@ export async function createServerDocument(
       await documentsApi.appendUpdate(doc.id, b64encode(update));
     }
     await documentsApi.snapshot(doc.id, JSON.stringify(content), versionName.slice(0, 120));
-    return doc;
   } catch (error) {
     await discardServerDocument(doc.id);
     throw error;
   }
+  // The document stands whatever becomes of its comments.
+  if (seeded.length) {
+    const { kept, lost } = await storeServerComments(doc.id, seeded).catch(() => ({ kept: 0, lost: countNotes(seeded) }));
+    opts.onComments?.(kept, lost, seeded.filter((t) => !t.anchor_b64).length);
+  }
+  return doc;
 }
 
 /**
@@ -423,6 +457,10 @@ export async function discardServerDocument(id: number): Promise<void> {
   await documentsApi.purge(id).catch(() => {});
 }
 
+/** What an import does with the Yjs document it seeds, while it has it:
+ *  the content as stored, its Yjs copy, and which Yjs piece is which node. */
+type SeedHook = (doc: PmNode, fragment: Y.XmlFragment, mapping: Map<unknown, unknown>) => void;
+
 /** A new on-device document holding `content` and its maps. */
 export async function createLocalDocument(
   title: string,
@@ -431,14 +469,27 @@ export async function createLocalDocument(
   maps: DocMapsSnapshot,
   /** An id chosen beforehand (its pictures are already stored under it). */
   withId?: string,
+  /** Called with the seeded Yjs document before it is stored. */
+  onSeed?: SeedHook,
 ): Promise<string> {
   // One-shot conversion: local docs have no per-update size ceiling.
   const ydoc = new Y.Doc();
   try {
     const schema = getSchema(EXTENSIONS);
-    ydoc.transact(() => {
-      prosemirrorJSONToYXmlFragment(schema, content, ydoc.get("default", Y.XmlFragment));
-    });
+    const fragment = ydoc.get("default", Y.XmlFragment);
+    if (onSeed) {
+      // (The same conversion, keeping what says which Yjs piece is which node.)
+      const node = PmNode.fromJSON(schema, content);
+      const meta = { mapping: new Map(), isOMark: new Map() };
+      ydoc.transact(() => {
+        updateYFragment(ydoc, fragment, node, meta);
+      });
+      onSeed(node, fragment, meta.mapping);
+    } else {
+      ydoc.transact(() => {
+        prosemirrorJSONToYXmlFragment(schema, content, fragment);
+      });
+    }
     applyDocMaps(ydoc, maps);
     const state_b64 = b64encode(Y.encodeStateAsUpdate(ydoc));
     return await useLocalDocs
@@ -458,7 +509,7 @@ export async function createLocalDocument(
  * same child node objects, and one shared mapping lets y-tiptap's diff
  * recognize already-synced blocks by identity instead of re-comparing them.
  */
-export function buildImportSeedUpdates(content: JSONContent): Uint8Array[] {
+export function buildImportSeedUpdates(content: JSONContent, onSeed?: SeedHook): Uint8Array[] {
   const schema = getSchema(EXTENSIONS);
   const full = PmNode.fromJSON(schema, content);
   const children: PmNode[] = [];
@@ -497,6 +548,7 @@ export function buildImportSeedUpdates(content: JSONContent): Uint8Array[] {
     end = nextEnd;
   }
 
+  onSeed?.(full, fragment, meta.mapping);
   ydoc.destroy();
   return updates;
 }

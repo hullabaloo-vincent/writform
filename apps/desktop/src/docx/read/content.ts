@@ -19,6 +19,7 @@ import { encodeStyleEntry } from "../../editor/styles/docStyles";
 import { CUSTOM_STYLE_MAX, LEGAL, resolveStyles, type StyleAlign, type StyleProps } from "../../editor/styles/sheet";
 import { fontIdForWordName, type FontLookup } from "../../fonts/docx";
 import { isFontId } from "../../fonts/ids";
+import { COMMENT_KEY } from "../comments";
 import type { Block, CellBorders, FileRevs, Inline, Para, TableBlock } from "./body";
 import { sectionDiff, sectionProps } from "./section";
 import { tabStopsOf, type Numbering, type NumLevel, type PProps, type ResolvedStyle, type RProps, type Styles } from "./styles";
@@ -401,8 +402,8 @@ export function toContent(paras: Para[], styles: Styles, numbering: Numbering, l
       if (n.props.strike) marks.push({ type: "strike" });
       if (n.props.u) marks.push({ type: "underline" });
       const prev = out[out.length - 1];
-      if (prev && JSON.stringify(prev.marks ?? []) === JSON.stringify(marks)) prev.text = (prev.text ?? "") + n.text;
-      else out.push({ type: "text", text: n.text, ...(marks.length ? { marks } : {}) });
+      if (prev && prev[COMMENT_KEY] === n.c && JSON.stringify(prev.marks ?? []) === JSON.stringify(marks)) prev.text = (prev.text ?? "") + n.text;
+      else out.push({ type: "text", text: n.text, ...(marks.length ? { marks } : {}), ...(n.c ? { [COMMENT_KEY]: n.c } : {}) });
     }
     return out;
   };
@@ -602,10 +603,10 @@ export function toContent(paras: Para[], styles: Styles, numbering: Numbering, l
         }
         const text = n.text;
         const prev = content[content.length - 1];
-        if (prev?.type === "text" && JSON.stringify(prev.marks ?? []) === JSON.stringify(marks)) {
+        if (prev?.type === "text" && prev[COMMENT_KEY] === n.c && JSON.stringify(prev.marks ?? []) === JSON.stringify(marks)) {
           prev.text = (prev.text ?? "") + text;
         } else {
-          content.push({ type: "text", text, ...(marks.length ? { marks } : {}) });
+          content.push({ type: "text", text, ...(marks.length ? { marks } : {}), ...(n.c ? { [COMMENT_KEY]: n.c } : {}) });
         }
       }
     }

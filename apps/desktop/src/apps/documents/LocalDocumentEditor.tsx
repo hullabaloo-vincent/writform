@@ -65,7 +65,7 @@ import { docSource, scriptSource } from "../../doclayout/useDocLayout";
 import { exactPageView, usePageMap } from "../../doclayout/usePageMap";
 import { scanStructure } from "../../book/model/structure";
 import { toast } from "../../platform";
-import { useLocalProfile } from "../../stores/localProfile";
+import { authorName, useLocalProfile } from "../../stores/localProfile";
 import { useSession } from "../../stores/session";
 import { useWhenConnected } from "../../stores/whenConnected";
 import {
@@ -106,7 +106,8 @@ import { openLocalDoc } from "./navigation";
 import { OutlinePanel } from "./OutlinePanel";
 import { ShareLocalDialog } from "./ShareLocalDialog";
 import { countDocWords } from "./stats";
-import { ExportMenu, WORD_EXPORT, type ExportItem } from "./shell/ExportMenu";
+import { cleanExportTitle, ExportMenu, WORD_EXPORT, wordExportTitle, type ExportItem } from "./shell/ExportMenu";
+import { commentsForWord } from "./wordComments";
 import { CommandKeys } from "../../editor/commands/CommandKeys";
 import type { CommandCtx, ShellActions } from "../../editor/commands/run";
 import { useEditorCommands } from "../../editor/commands/useEditorCommands";
@@ -443,6 +444,12 @@ function LocalEditorInner({
   const openPrint = useCallback(() => setPrintOpen(true), []);
   usePrintShortcut(canPrint && !!editor, openPrint);
 
+  // The notes as they are when an export is asked for.
+  const threadsRef = useRef(threads);
+  useEffect(() => {
+    threadsRef.current = threads;
+  }, [threads]);
+  const commented = threads.length > 0;
   const exportItems: ExportItem[] = useMemo(() => {
     const run = (kind: "pdf" | "booklet" | "docx" | "docx-clean") => async () => {
       if (!editor) return;
@@ -454,6 +461,13 @@ function LocalEditorInner({
         kind,
         meta.format === "none" ? docSettings : undefined,
         docStyles.overrides,
+        kind === "docx"
+          ? commentsForWord(
+              editor.state.doc,
+              threadsRef.current.map((t) => ({ range: resolveThreadRange(editor, t), resolved: t.resolved, messages: t.messages })),
+              authorName(me) ?? "",
+            )
+          : undefined,
       );
     };
     return [
@@ -469,8 +483,8 @@ function LocalEditorInner({
               run: run("booklet"),
             },
           ]),
-      { label: WORD_EXPORT, ...(tracked ? { title: "Suggested changes become Word's tracked changes" } : {}), run: run("docx") },
-      ...(tracked ? [{ label: "Export Word (clean copy)", title: "The text as it would be with every suggestion accepted", run: run("docx-clean") }] : []),
+      { label: WORD_EXPORT, ...(wordExportTitle(tracked, commented) ? { title: wordExportTitle(tracked, commented) } : {}), run: run("docx") },
+      ...(tracked || commented ? [{ label: "Export Word (clean copy)", title: cleanExportTitle(tracked, commented), run: run("docx-clean") }] : []),
       ...(meta.format === "manuscript" && editor
         ? bookExportItems(setBookExport, async () => {
             const { exportSubmissionDocx } = await import("../../book/exportBook");
@@ -488,7 +502,7 @@ function LocalEditorInner({
           ]
         : []),
     ];
-  }, [editor, meta.title, meta.format, docSettings, docStyles.overrides, bookRef, tracked]);
+  }, [editor, meta.title, meta.format, docSettings, docStyles.overrides, bookRef, tracked, commented, me]);
 
   const keepVersion = useAutoRevisions(editor, (json) => saveLocalVersion(meta.id, json));
   // ⌘S: what is waiting is written to this device now, and a version is kept.

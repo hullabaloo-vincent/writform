@@ -11,8 +11,10 @@ import { loadCatalog } from "../../fonts/catalog";
 import { categoryOfWordFamily } from "../../fonts/docx";
 import { knownFont, type FontCategory } from "../../fonts/registry";
 import { systemFonts } from "../../fonts/store";
+import { liftComments, type WordThread } from "../comments";
 import { child, children, int, onOff, val, type XNode } from "../xml";
 import { BodyReader, type Para } from "./body";
+import { FileComments } from "./comments";
 import { MEDIA_PREFIX, toContent } from "./content";
 import { DocxPackage } from "./package";
 import { sectionProps } from "./section";
@@ -42,6 +44,9 @@ export interface DocxRead {
   media: DocxMedia[];
   /** What didn't come across, for the import toast. */
   warnings: string[];
+  /** The file's comments with their replies, when they were asked for:
+   *  each with where its words are in `content`'s text. */
+  comments?: WordThread[];
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -114,6 +119,8 @@ export interface DocxReadOptions {
   /** What becomes of Word's tracked changes: kept as suggested changes to
    *  accept or reject here (the default), or read as already accepted. */
   changes?: "keep" | "accept";
+  /** Read the file's comments too (see `DocxRead.comments`). */
+  comments?: boolean;
 }
 
 export async function readDocx(buffer: ArrayBuffer | Uint8Array, opts: DocxReadOptions = {}): Promise<DocxRead> {
@@ -149,6 +156,8 @@ export async function readDocx(buffer: ArrayBuffer | Uint8Array, opts: DocxReadO
     return out;
   };
   reader.notes = { foot: await notesOf("/footnotes", "w:footnote"), end: await notesOf("/endnotes", "w:endnote") };
+  const fileComments = opts.comments ? new FileComments(await part("/comments"), await part("/commentsExtended")) : null;
+  if (fileComments) reader.comments = fileComments.ids();
   reader.read(body);
   // A font the file names may be installed here, or in the online catalog.
   const [installed, catalog] = await Promise.all([
@@ -334,11 +343,16 @@ export async function readDocx(buffer: ArrayBuffer | Uint8Array, opts: DocxReadO
     kept.add(key);
     media.push({ key, name: path.split("/").pop() ?? `image.${ext}`, type, bytes });
   }
-  const content = mapImages(converted.content, (src) => {
+  const withImages = mapImages(converted.content, (src) => {
     if (kept.has(src)) return src;
     skippedImages += 1;
     return null;
   });
+  // The marks the comments left on the text come off again here, whatever
+  // becomes of the comments.
+  const lifted = fileComments ? liftComments(withImages) : null;
+  const content = lifted ? lifted.content : withImages;
+  const comments = fileComments && lifted ? fileComments.threads(lifted.spans) : null;
 
   const c = reader.counts;
   const warnings: string[] = [];
@@ -350,7 +364,7 @@ export async function readDocx(buffer: ArrayBuffer | Uint8Array, opts: DocxReadO
   if (c.tracked) warnings.push(reader.track ? "tracked changes kept as suggestions (see Changes)" : "tracked changes accepted");
   if (reader.continuous) warnings.push(`${plural(reader.continuous, "section break")} within a page left out`);
 
-  return { content, meta, settings, styles: converted.styles, fonts, media, warnings };
+  return { content, meta, settings, styles: converted.styles, fonts, media, warnings, ...(comments ? { comments } : {}) };
 }
 
 /**

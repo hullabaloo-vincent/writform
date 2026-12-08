@@ -49,6 +49,12 @@ async function writeLocalFeedback(docId: string, threads: LocalThread[]): Promis
   for (const fn of listeners) fn();
 }
 
+/** Add threads made elsewhere (a Word file's comments) in one write. */
+export async function writeLocalThreads(docId: string, added: LocalThread[]): Promise<void> {
+  if (!added.length) return;
+  await mutate(docId, (threads) => [...threads, ...added]);
+}
+
 async function mutate(
   docId: string,
   change: (threads: LocalThread[]) => LocalThread[],

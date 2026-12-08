@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 
 import type { PdfOptions } from "../../book/render/options";
-import type { DocxImage, DocxWritten } from "../../docx/write";
+import type { DocxComment, DocxImage, DocxWritten } from "../../docx/write";
 import type { StyleOverrides } from "../../editor/styles/sheet";
 import type { SaveResult } from "../../lib/backend";
 import { saveExport } from "../../lib/saveFile";
@@ -35,11 +35,18 @@ export async function exportDocument(
   settings?: DocSettings,
   /** What the document has changed about its styles. */
   styles?: StyleOverrides,
+  /** The document's comment threads, which `docx` writes as Word comments
+   *  (see wordComments.ts). The clean copy and a PDF carry none. */
+  comments?: DocxComment[],
 ): Promise<SaveResult> {
   if (kind === "docx" || kind === "docx-clean") {
     const clean = kind === "docx-clean";
-    const built = await buildDocx(clean ? finalJson(source) : source, title, format, settings, styles);
+    const built = await buildDocx(clean ? finalJson(source) : source, title, format, settings, styles, clean ? undefined : comments);
     const result = await saveExport(`${safeName(title)}${clean ? " (clean)" : ""}.docx`, "docx", built.bytes);
+    if (result.status === "saved" && built.unplacedComments) {
+      const n = built.unplacedComments;
+      toast(`${n} comment${n === 1 ? "" : "s"} had no place in the text and ${n === 1 ? "is" : "are"} at its start.`, "info");
+    }
     if (result.status === "saved" && built.missingImages) {
       const n = built.missingImages;
       toast(`${n} picture${n === 1 ? "" : "s"} couldn't be loaded and ${n === 1 ? "was" : "were"} left out.`, "info");
@@ -137,6 +144,7 @@ export async function buildDocx(
   format: string,
   settings?: DocSettings,
   styles?: StyleOverrides,
+  comments?: DocxComment[],
 ): Promise<DocxWritten> {
   const { writeDocx, imageSources } = await import("../../docx/write");
   // Catalog fonts are written under their real family names.
@@ -164,5 +172,5 @@ export async function buildDocx(
       // Without them the entries are still listed; Word fills in the pages.
     }
   }
-  return writeDocx(doc, { title, author: currentAuthor(), format, settings, images, styles, ...(tocPages ? { tocPages } : {}) });
+  return writeDocx(doc, { title, author: currentAuthor(), format, settings, images, styles, ...(tocPages ? { tocPages } : {}), ...(comments?.length ? { comments } : {}) });
 }
