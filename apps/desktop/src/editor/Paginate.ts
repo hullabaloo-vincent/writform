@@ -7,6 +7,8 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { EditorView } from "@tiptap/pm/view";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
 
+import { hfPieces } from "../apps/documents/headers";
+import type { BandLine, PageBands } from "../book/engine/types";
 import { chapterFocus } from "./ChapterFocus";
 import { textWindow } from "./ui/bubblePlace";
 import { boxOf } from "./ui/scale";
@@ -109,6 +111,20 @@ export interface PageMapFor {
   bodyH: number[];
   /** Footnotes numbered again on each page: every note's label, as set. */
   notes?: string[];
+  /** Each page's header and footer, and how they are set (pt). */
+  bands?: PageBands[];
+  hf?: { size: number; hd: number; fd: number };
+}
+
+/** What page view needs to draw the headers and footers. */
+interface BandsDrawn {
+  pages: PageBands[];
+  /** px, but the size (pt). */
+  size: number;
+  hd: number;
+  fd: number;
+  left: number;
+  width: number;
 }
 
 interface PaginateOptions {
@@ -118,6 +134,8 @@ interface PaginateOptions {
    *  (nothing is marked meanwhile, rather than the simple view flashing
    *  up and then changing); or null to paginate by measuring blocks. */
   getMap: () => PageMapFor | "pending" | null;
+  /** Whether each page shows its header and footer (a Document's do). */
+  showBands: () => boolean;
   onLayout: (result: PageLayoutResult | null) => void;
 }
 
@@ -320,15 +338,92 @@ class Guides {
   private sheet: HTMLElement | null = null;
   private host: HTMLElement | null = null;
   private bars = new Map<number, { el: HTMLElement; clean: boolean | null; top: number }>();
+  private parts = new Map<string, { el: HTMLElement; lines: HTMLElement; shown: string; placed: string }>();
   private fill = -1;
 
-  show(sheet: HTMLElement, layout: PageLayoutResult) {
+  /** One header or footer, where its page has it. */
+  private part(host: HTMLElement, key: string, band: "h" | "f", page: number, of: PageBands, hf: BandsDrawn, place: { top?: number; bottom?: number }) {
+    let part = this.parts.get(key);
+    if (!part) {
+      const el = document.createElement("div");
+      const lines = document.createElement("div");
+      lines.className = "wf-rh-lines";
+      // (What a page prints around its text: said once, where it is written.)
+      lines.setAttribute("aria-hidden", "true");
+      el.append(lines);
+      host.append(el);
+      part = { el, lines, shown: "", placed: "" };
+      this.parts.set(key, part);
+    }
+    const [set, name] = band === "h" ? of.h : of.f;
+    const content = (band === "h" ? of.hl : of.fl) ?? [];
+    const shown = JSON.stringify([set, name, content]);
+    if (part.shown !== shown) {
+      part.el.dataset.band = band;
+      part.el.dataset.set = set;
+      part.el.dataset.part = name;
+      part.el.title = band === "h" ? "Double click to edit the header" : "Double click to edit the footer";
+      drawBand(part.lines, content);
+      part.shown = shown;
+    }
+    part.el.dataset.page = String(page);
+    const last = place.bottom !== undefined;
+    const placed = `${band}${last ? "l" : ""}|${Math.round((place.top ?? place.bottom ?? 0) * 2)}|${Math.round(hf.left * 2)}|${Math.round(hf.width * 2)}|${hf.size}`;
+    if (part.placed !== placed) {
+      // (The editor of a header marks the one it is in: kept.)
+      const editing = part.el.classList.contains("wf-rh-editing");
+      part.el.className = `wf-rh ${band === "h" ? "wf-rh-h" : last ? "wf-rh-f wf-rh-last" : "wf-rh-f"}${editing ? " wf-rh-editing" : ""}`;
+      part.el.style.top = last ? "" : `${place.top}px`;
+      part.el.style.bottom = last ? `${place.bottom}px` : "";
+      part.el.style.left = `${hf.left}px`;
+      part.el.style.width = `${hf.width}px`;
+      part.el.style.fontSize = `${hf.size}pt`;
+      part.placed = placed;
+    }
+  }
+
+  /** Each page's header at its top and footer at its bottom. (A run of
+   *  pages whose breaks couldn't be marked is one stretch of paper here:
+   *  the first one's header, the last one's footer.) */
+  private bands(host: HTMLElement, layout: PageLayoutResult, hf: BandsDrawn | null) {
+    const seen = new Set<string>();
+    if (hf) {
+      let top = 0;
+      let first = 1;
+      const stretch = (bottom: number | null, last: number) => {
+        const head = hf.pages[first - 1];
+        const foot = hf.pages[last - 1];
+        if (head) {
+          seen.add(`h${first}`);
+          this.part(host, `h${first}`, "h", first, head, hf, { top: top + hf.hd });
+        }
+        if (foot) {
+          seen.add(`f${last}`);
+          this.part(host, `f${last}`, "f", last, foot, hf, bottom === null ? { bottom: hf.fd } : { top: bottom - hf.fd });
+        }
+      };
+      for (const band of layout.bands) {
+        if (!band.clean) continue;
+        stretch(band.y, band.page - 1);
+        top = band.y + layout.gap;
+        first = band.page;
+      }
+      stretch(null, layout.pages);
+    }
+    for (const [key, part] of this.parts) {
+      if (seen.has(key)) continue;
+      part.el.remove();
+      this.parts.delete(key);
+    }
+  }
+
+  show(sheet: HTMLElement, layout: PageLayoutResult, hf: BandsDrawn | null = null) {
     if (this.sheet !== sheet || !this.host?.isConnected) {
       this.clear();
       const host = document.createElement("div");
       host.className = "wf-page-guides";
-      host.setAttribute("aria-hidden", "true");
       const first = document.createElement("span");
+      first.setAttribute("aria-hidden", "true");
       first.className = "wf-page-num-first";
       first.textContent = "Page 1";
       host.append(first);
@@ -343,6 +438,7 @@ class Guides {
       let bar = this.bars.get(band.page);
       if (!bar) {
         const el = document.createElement("div");
+        el.setAttribute("aria-hidden", "true");
         const label = document.createElement("span");
         label.textContent = `Page ${band.page}`;
         el.append(label);
@@ -367,6 +463,7 @@ class Guides {
       bar.el.remove();
       this.bars.delete(page);
     }
+    this.bands(host, layout, hf);
     if (this.fill !== layout.fill) {
       sheet.style.setProperty("--wfd-fill", `${layout.fill}px`);
       this.fill = layout.fill;
@@ -376,10 +473,48 @@ class Guides {
   clear() {
     this.host?.remove();
     this.sheet?.style.removeProperty("--wfd-fill");
+    this.sheet?.style.removeProperty("--wfd-head");
     this.sheet = null;
     this.host = null;
     this.bars.clear();
+    this.parts.clear();
     this.fill = -1;
+  }
+}
+
+/** A header's or footer's lines as the page prints them: what stands
+ *  before a tab at the left, after it in the middle, after the next one
+ *  at the right. */
+function drawBand(host: HTMLElement, lines: BandLine[]): void {
+  host.textContent = "";
+  for (const line of lines) {
+    const row = document.createElement("div");
+    row.className = "wf-rh-line";
+    const pieces = hfPieces(line);
+    const put = (into: HTMLElement, runs: BandLine["runs"]) => {
+      for (const run of runs) {
+        const span = document.createElement("span");
+        span.textContent = run.t;
+        if (run.b) span.style.fontWeight = "700";
+        if (run.i) span.style.fontStyle = "italic";
+        if (run.u) span.style.textDecoration = "underline";
+        into.append(span);
+      }
+    };
+    if (pieces.length === 1) {
+      if (line.a) row.style.textAlign = line.a;
+      put(row, pieces[0]);
+      if (!pieces[0].length) row.textContent = "\u00a0";
+    } else {
+      pieces.forEach((runs, k) => {
+        const cell = document.createElement("span");
+        cell.className = k === 0 ? "wf-rh-l" : k === 1 ? "wf-rh-c" : "wf-rh-r";
+        put(cell, runs);
+        row.append(cell);
+      });
+      row.append("\u00a0");
+    }
+    host.append(row);
   }
 }
 
@@ -393,7 +528,7 @@ class PaginateView {
   private readonly guides = new Guides();
   /** As printed: the map last applied and what is known of its pages. */
   private applied: PageMapFor | null = null;
-  private exact: { pages: number; bodyH: number[] } | null = null;
+  private exact: { pages: number; bodyH: number[]; bands?: PageBands[]; hf?: { size: number; hd: number; fd: number } } | null = null;
   /** The room the text before each spacer has on screen (by the page that
    *  begins after it, and the page that run of text began with). */
   private rooms = new Map<number, { from: number; h: number }>();
@@ -443,8 +578,8 @@ class PaginateView {
     });
   }
 
-  private present(sheet: HTMLElement | null, result: PageLayoutResult | null) {
-    if (sheet && result) this.guides.show(sheet, result);
+  private present(sheet: HTMLElement | null, result: PageLayoutResult | null, hf: BandsDrawn | null = null) {
+    if (sheet && result) this.guides.show(sheet, result, hf);
     else this.guides.clear();
     const json = JSON.stringify(result);
     if (json === this.lastLayoutJson) return;
@@ -510,7 +645,7 @@ class PaginateView {
       });
     });
     this.applied = map;
-    this.exact = { pages: map.pages, bodyH: map.bodyH };
+    this.exact = { pages: map.pages, bodyH: map.bodyH, ...(map.bands && map.hf ? { bands: map.bands, hf: map.hf } : {}) };
     // Most changes to the text leave every page beginning where it did —
     // and the spacers have already moved along with their text.
     if (!moved && decos.length === cur.find().length) return cur;
@@ -534,6 +669,17 @@ class PaginateView {
     // (On a zoomed page the browser's rectangles are in screen pixels and
     // everything else here is in the page's own: read them through this.)
     const box = boxOf(dom);
+    // What a page's header and footer take of its text area beyond the
+    // margins, px: a tall header starts the text lower, a tall footer ends
+    // it sooner. (The first page's is in the sheet's own top padding.)
+    const px = (pt: number) => (pt / 72) * PX_PER_IN;
+    const topOf = (page: number) => px(exact.bands?.[page]?.top ?? 0);
+    const botOf = (page: number) => px(exact.bands?.[page]?.bot ?? 0);
+    const head = Math.round(topOf(0) * 100) / 100;
+    if ((parseFloat(sheet.style.getPropertyValue("--wfd-head")) || 0) !== head) {
+      if (head) sheet.style.setProperty("--wfd-head", `${head}px`);
+      else sheet.style.removeProperty("--wfd-head");
+    }
     const cs = getComputedStyle(dom);
     const padT = parseFloat(cs.paddingTop) || 0;
     const padB = parseFloat(cs.paddingBottom) || 0;
@@ -544,15 +690,16 @@ class PaginateView {
     const scale = Math.min(4, Math.max(1, specTextW / actualTextW));
     const fallbackH = (spec.h - spec.mt - spec.mb) * 72;
     // The sheet's own margins, as drawn (its bottom padding also holds what
-    // fills out the last page).
+    // fills out the last page, its top padding the first page's header).
     const fillNow = parseFloat(sheet.style.getPropertyValue("--wfd-fill")) || 0;
-    const marginTop = padT;
+    const marginTop = Math.max(0, padT - head);
     const marginBottom = Math.max(0, padB - fillNow);
     /** The least a run of pages is tall on screen, px (with what lies
      *  between them, where a page's start couldn't be marked). */
     const least = (from: number, to: number) => {
       let h = 0;
       for (let page = from; page < to; page += 1) h += ((exact.bodyH[page] ?? fallbackH) / 72) * PX_PER_IN * scale;
+      for (let page = from; page < to - 1; page += 1) h += botOf(page) + topOf(page + 1);
       return h + breakSpace(0, marginBottom, marginTop).height * Math.max(0, to - from - 1);
     };
     // The pages are the engine's for this very text — or the text has
@@ -607,7 +754,7 @@ class PaginateView {
         const was = this.rooms.get(lead.page);
         const room = pageRoom(least(firstPage, lead.page), used, !settled && was && was.from === firstPage ? was.h : null, give);
         rooms.set(lead.page, { from: firstPage, h: room });
-        const space = breakSpace(room - used, marginBottom, marginTop);
+        const space = breakSpace(room - used, marginBottom + botOf(lead.page - 1), marginTop + topOf(lead.page));
         for (const mark of group) {
           // (A cell that ended higher up makes up the difference: all of
           // them go on at the same height on the next page.)
@@ -634,8 +781,12 @@ class PaginateView {
     const lastRoom = pageRoom(least(firstPage, exact.pages), lastUsed, !settled && wasLast && wasLast.from === firstPage ? wasLast.h : null, give);
     rooms.set(exact.pages, { from: firstPage, h: lastRoom });
     this.rooms = rooms;
-    const fill = Math.round(Math.max(-marginBottom, lastRoom - lastUsed) * 100) / 100;
-    this.present(sheet, { bands, gap: PAGE_GAP, lead: Math.round(marginTop), pages: exact.pages, fill });
+    const fill = Math.round((Math.max(-marginBottom, lastRoom - lastUsed) + botOf(exact.pages - 1)) * 100) / 100;
+    const drawn: BandsDrawn | null =
+      exact.bands && exact.hf && this.opts.showBands()
+        ? { pages: exact.bands, size: exact.hf.size, hd: px(exact.hf.hd), fd: px(exact.hf.fd), left: pmRect.left - box(sheet).left + padL, width: actualTextW }
+        : null;
+    this.present(sheet, { bands, gap: PAGE_GAP, lead: Math.round(marginTop), pages: exact.pages, fill }, drawn);
   }
 
   private measure() {
@@ -704,6 +855,7 @@ class PaginateView {
       this.present(null, null);
       return;
     }
+    sheet.style.removeProperty("--wfd-head");
     const cs = getComputedStyle(dom);
     const padT = parseFloat(cs.paddingTop) || 0;
     const padL = parseFloat(cs.paddingLeft) || 0;
@@ -848,6 +1000,7 @@ export const Paginate = Extension.create<PaginateOptions>({
     return {
       getSpec: () => null,
       getMap: () => null,
+      showBands: () => false,
       onLayout: () => {},
     };
   },

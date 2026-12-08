@@ -24,7 +24,7 @@ import { FaceSet, type FaceBytes } from "./faces";
 import { loadHyphenator, type Hyphenator } from "./hyphenate";
 import { designFor, layoutBook, SectionCache, smfGeometry } from "./layout";
 import { pictureKey, viewOfItem, type PdfPicture, type PictureWant } from "./pictures";
-import { BLEED_PT, type DisplayList, type PageStart } from "./types";
+import { BLEED_PT, type DisplayList, type PageBands, type PageStart } from "./types";
 
 export type PrintKind = "paperback" | "submission-pdf" | "booklet";
 
@@ -89,6 +89,9 @@ export interface PageMap {
   bodyH: number[];
   /** Footnotes numbered again on each page: every note's label as set. */
   notes?: string[];
+  /** Each page's header and footer, and how they are set (see types.ts). */
+  bands?: PageBands[];
+  hf?: { size: number; hd: number; fd: number };
 }
 
 export type AnyRequest = LayoutRequest | DocRequest;
@@ -177,7 +180,7 @@ export class TypesetSession {
   async pageMap(req: AnyRequest): Promise<PageMap> {
     if (!isDoc(req)) throw new Error("Only a document has a page map.");
     const { dl } = await this.layoutDocument(req);
-    return { pages: dl.pages.length, starts: dl.starts ?? [], bodyH: dl.bodyH ?? [], ...(dl.noteLabels ? { notes: dl.noteLabels } : {}) };
+    return { pages: dl.pages.length, starts: dl.starts ?? [], bodyH: dl.bodyH ?? [], ...(dl.noteLabels ? { notes: dl.noteLabels } : {}), ...(dl.bands && dl.hf ? { bands: dl.bands, hf: dl.hf } : {}) };
   }
 
   private hyphenator(lang: string): Promise<Hyphenator | null> {

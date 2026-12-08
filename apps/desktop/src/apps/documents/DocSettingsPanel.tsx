@@ -52,6 +52,7 @@ import {
 import { languageChoices } from "../../lib/languages";
 import { toast } from "../../platform/toast";
 import { HeaderFooterForm } from "./HeaderFooterForm";
+import { HF_PARTS, hfOf } from "./headers";
 import { forgetNewDocDefaults, isNewDocDefault, keepNewDocDefaults, readNewDocDefaults } from "./newDocDefaults";
 import { keyLabel, titleFor } from "../../editor/commands/catalog";
 
@@ -609,7 +610,14 @@ function DocumentTab({
 
       <section data-setup="header">
         <h4>Header and footer</h4>
-        <HeaderFooterForm settings={settings} disabled={disabled} onPatch={onPatch} />
+        {HF_PARTS.some((part) => hfOf(settings, "0", part)) ? (
+          <p className="wf-inspector-hint">This document's headers and footers are written on the page. Turn on page view and double click a header or a footer to change it.</p>
+        ) : (
+          <>
+            <HeaderFooterForm settings={settings} disabled={disabled} onPatch={onPatch} />
+            <p className="wf-inspector-hint">For more than one line, turn on page view and double click the header or the footer on the page.</p>
+          </>
+        )}
         <div className="wf-inspector-grid">
           <InchStepper label="Header from top" value={settings.hd} min={0.125} max={2} step={0.125} disabled={disabled} onChange={(hd) => onPatch({ hd })} />
           <InchStepper label="Footer from bottom" value={settings.fd} min={0.125} max={2} step={0.125} disabled={disabled} onChange={(fd) => onPatch({ fd })} />

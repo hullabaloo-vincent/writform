@@ -69,6 +69,8 @@ export const SLOT_KEYS = [
 export type SlotKey = (typeof SLOT_KEYS)[number];
 
 export const SLOT_MAX = 200;
+/** The longest stored value of a header of more than a line (headers.ts). */
+const HF_STORED_MAX = 12000;
 
 export interface DocSettings extends Record<SlotKey, string> {
   /** A `PAGE_SIZES` id, or `custom`. */
@@ -112,6 +114,9 @@ export interface DocSettings extends Record<SlotKey, string> {
   /** A different header and footer on the first page / on even pages. */
   hfFirst: boolean;
   hfEven: boolean;
+  /** Headers and footers of more than a line, as stored: by `<set>.<part>`
+   *  (see headers.ts, which reads them). */
+  hf: Record<string, string>;
   /** Header and footer distance from the paper's edge, inches. */
   hd: number;
   fd: number;
@@ -160,6 +165,7 @@ export const DEFAULT_SETTINGS: DocSettings = {
   fnRestart: "doc",
   hfFirst: false,
   hfEven: false,
+  hf: {},
   hd: 0.5,
   fd: 0.5,
   pnFormat: "1",
@@ -228,14 +234,22 @@ function settingsMap(doc: Y.Doc): Y.Map<unknown> {
   return doc.getMap("settings");
 }
 
-/** Validate a plain settings object (a map's JSON, an imported file). */
-export function settingsFrom(get: (key: string) => unknown): DocSettings {
+/** Validate a plain settings object (a map's JSON, an imported file).
+ *  `keys` lists every key it has: the headers of more than a line are
+ *  under keys of their own, which can't be asked for by name. */
+export function settingsFrom(get: (key: string) => unknown, keys?: Iterable<string>): DocSettings {
   const d = DEFAULT_SETTINGS;
   const rawFont = get("bodyFont");
   const rawSize = get("pageSize");
   const slots = {} as Record<SlotKey, string>;
   for (const key of SLOT_KEYS) slots[key] = cleanSlot(get(key)) ?? d[key];
   const pn = get("pnFormat");
+  const hf: Record<string, string> = {};
+  for (const key of keys ?? []) {
+    if (!key.startsWith("hf.")) continue;
+    const value = get(key);
+    if (typeof value === "string" && value.length <= HF_STORED_MAX && /^hf\.[a-z0-9]{1,8}\.(h|h1|he|f|f1|fe)$/.test(key)) hf[key.slice(3)] = value;
+  }
   return {
     ...slots,
     pageSize:
@@ -265,6 +279,7 @@ export function settingsFrom(get: (key: string) => unknown): DocSettings {
     fnRestart: noteRestart(get("fnRestart")),
     hfFirst: bool(get("hfFirst"), d.hfFirst),
     hfEven: bool(get("hfEven"), d.hfEven),
+    hf,
     hd: num(get("hd"), 0.1, 2, d.hd),
     fd: num(get("fd"), 0.1, 2, d.fd),
     pnFormat: PAGE_NUMBER_FORMATS.includes(pn as PageNumberFormat) ? (pn as PageNumberFormat) : d.pnFormat,
@@ -279,13 +294,15 @@ export function settingsFrom(get: (key: string) => unknown): DocSettings {
  *  values this build doesn't know; they fall back rather than break. */
 export function readDocSettings(doc: Y.Doc): DocSettings {
   const m = settingsMap(doc);
-  return settingsFrom((key) => m.get(key));
+  return settingsFrom((key) => m.get(key), m.keys());
 }
 
 export function updateDocSettings(doc: Y.Doc, patch: Partial<DocSettings>, origin: unknown = null): void {
   const m = settingsMap(doc);
   doc.transact(() => {
     for (const [k, v] of Object.entries(patch)) {
+      // (Headers of more than a line are written key by key: headers.ts.)
+      if (k === "hf") continue;
       if (v === null || v === undefined) m.delete(k);
       else m.set(k, v);
     }

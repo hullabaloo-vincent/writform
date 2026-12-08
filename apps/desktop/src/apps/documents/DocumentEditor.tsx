@@ -79,6 +79,7 @@ import { bookSource } from "../../book/preview/usePreviewLayout";
 import { scriptedAsDocument } from "../../doclayout/scripted";
 import { docSource, scriptSource } from "../../doclayout/useDocLayout";
 import { exactPageView, usePageMap } from "../../doclayout/usePageMap";
+import { HeaderEditing } from "../../editor/header/HeaderEditing";
 import type { Book } from "../../book/model/bookMap";
 import { scanStructure } from "../../book/model/structure";
 import { estimatePages } from "../../book/model/trims";
@@ -390,7 +391,7 @@ function EditorInner({
       }),
       FeedbackHighlights,
       ReadAloudHighlight,
-      Paginate.configure({ getSpec: () => specRef.current, getMap: () => pageMapRef.current, onLayout: (layout) => setPagesExact(layout ? layout.pages : null) }),
+      Paginate.configure({ getSpec: () => specRef.current, getMap: () => pageMapRef.current, showBands: () => format === "none", onLayout: (layout) => setPagesExact(layout ? layout.pages : null) }),
       // Hold edits to what this server can store (a paste from a newer
       // document is down-converted).
       SchemaGuard.configure({ level: () => provider.level }),
@@ -1178,6 +1179,7 @@ function EditorInner({
             {editor && format === "none" && rulerOn && !rulerPhone && (
               <Ruler editor={editor} ydoc={provider.doc} settings={docSettings} styleStops={(node) => styleTabStops(node, docStyles.formatRef.current?.styles)} />
             )}
+            {editor && format === "none" && pageGuides && <HeaderEditing editor={editor} ydoc={provider.doc} settings={docSettings} />}
           </div>
           <ZoomFrame scroller={scrollRef} paper={pageSpecFor(format, docSettings)}>
           <div

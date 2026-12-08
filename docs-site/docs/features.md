@@ -535,7 +535,13 @@ submission manuscript.
   **facing pages** (mirrored margins), and one to three **columns**.
   **Headers and footers** have a left, center and right slot each and live
   fields (page number, page count, title, author, date), and are optionally
-  different on the first page and on even pages. **Page numbers** are in
+  different on the first page and on even pages. In page view each page
+  shows its header and footer where they print. **Double click one to write
+  it on the page**: several lines, bold, italic and underline, a line at the
+  left, the center or the right, and Tab to move text to the middle and
+  then to the right edge. A header taller than its margin pushes the text
+  down on screen, in print and in the PDF. Word files keep every line both
+  ways. Apps older than this one print the first line only. **Page numbers** are in
   1/i/I/a/A style from any starting number. Body-text defaults cover font,
   size, line spacing, paragraph spacing and first-line indent (indent + 0 pt
   spacing gives the classic book look). Hyphenation and line numbers are

@@ -16,6 +16,7 @@ import {
   type DocSettings,
   type SlotKey,
 } from "../../apps/documents/docSettings";
+import { hfOf, hfText, type HfDoc, type HfPart } from "../../apps/documents/headers";
 import { noteKind, type NoteKind } from "../../editor/nodes/Footnote";
 import { imageAlign, imageCaption } from "../../editor/nodes/Image";
 import { tocDepth } from "../../editor/nodes/Toc";
@@ -1111,18 +1112,40 @@ const FIELDS: Record<string, string> = {
 };
 
 /** One slot's text as runs, with its `{fields}` as live Word fields. */
-function slotRuns(text: string, sample: Record<string, string>): string {
+function slotRuns(text: string, sample: Record<string, string>, rPr = ""): string {
   let out = "";
   for (const piece of text.split(/(\{(?:page|pages|title|author|date)\})/)) {
     if (!piece) continue;
     const key = /^\{(\w+)\}$/.exec(piece)?.[1];
     if (key && FIELDS[key]) {
-      out += `<w:fldSimple w:instr=" ${xmlEscape(FIELDS[key])} "><w:r><w:t xml:space="preserve">${xmlEscape(sample[key] ?? "")}</w:t></w:r></w:fldSimple>`;
+      out += `<w:fldSimple w:instr=" ${xmlEscape(FIELDS[key])} "><w:r>${rPr}<w:t xml:space="preserve">${xmlEscape(sample[key] ?? "")}</w:t></w:r></w:fldSimple>`;
     } else {
-      out += `<w:r><w:t xml:space="preserve">${xmlEscape(piece)}</w:t></w:r>`;
+      out += `<w:r>${rPr}<w:t xml:space="preserve">${xmlEscape(piece)}</w:t></w:r>`;
     }
   }
   return out;
+}
+
+/** A header or footer of more than a line: a paragraph for each, its tabs
+ *  to the middle and the right, its fields live. */
+function partXml(tag: "hdr" | "ftr", doc: HfDoc, textWidth: number, sample: Record<string, string>): string {
+  const tabs = `<w:tabs><w:tab w:val="center" w:pos="${Math.round(textWidth / 2)}"/><w:tab w:val="right" w:pos="${textWidth}"/></w:tabs>`;
+  const paras = doc.lines.map((line) => {
+    let inner = "";
+    for (const run of line.runs) {
+      const rPr = run.b || run.i || run.u ? `<w:rPr>${run.b ? "<w:b/>" : ""}${run.i ? "<w:i/>" : ""}${run.u ? '<w:u w:val="single"/>' : ""}</w:rPr>` : "";
+      run.t.split("\t").forEach((piece, k) => {
+        if (k > 0) inner += `<w:r>${rPr}<w:tab/></w:r>`;
+        inner += slotRuns(piece, sample, rPr);
+      });
+    }
+    return `<w:p>${wrap("pPr", {
+      pStyle: `<w:pStyle w:val="${tag === "hdr" ? "Header" : "Footer"}"/>`,
+      tabs: hfText(line).includes("\t") ? tabs : null,
+      jc: line.a ? `<w:jc w:val="${line.a}"/>` : null,
+    })}${inner}</w:p>`;
+  });
+  return `${XML_HEAD}<w:${tag} ${NS}>${paras.join("") || "<w:p/>"}</w:${tag}>`;
 }
 
 /** A header or footer part: left, centre and right on one line. */
@@ -1423,13 +1446,15 @@ export async function writeDocx(source: JSONContent, opts: DocxWriteOptions): Pr
     if (!on) continue;
     for (const band of ["h", "f"] as const) {
       const slots = (["L", "C", "R"] as const).map((side) => s[`${band}${variant}${side}` as SlotKey]) as [string, string, string];
+      // (Its own lines, where it has more than the one the slots hold.)
+      const whole = hfOf(s, "0", `${band}${variant}` as HfPart);
       // Word needs the first/even parts to exist even when empty, or it
       // repeats the default one there.
-      if (type === "default" && slots.every((t) => !t)) continue;
+      if (type === "default" && !whole && slots.every((t) => !t)) continue;
       partNo += 1;
       const tag = band === "h" ? "hdr" : "ftr";
       const name = `${band === "h" ? "header" : "footer"}${partNo}.xml`;
-      zip.file(`word/${name}`, bandXml(tag, slots, textWidth, sample));
+      zip.file(`word/${name}`, whole ? partXml(tag, whole, textWidth, sample) : bandXml(tag, slots, textWidth, sample));
       const id = writer.rel(band === "h" ? "header" : "footer", name);
       overrides.push(`<Override PartName="/word/${name}" ContentType="${CT}.${band === "h" ? "header" : "footer"}+xml"/>`);
       refs[band === "h" ? "header" : "footer"].push(

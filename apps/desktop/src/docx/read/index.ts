@@ -7,6 +7,7 @@
 import type { JSONContent } from "@tiptap/core";
 
 import { matchPageSize } from "../../apps/documents/docSettings";
+import { cleanHf, hfPatch, hfText, type HfDoc, type HfLine, type HfPart, type HfRun } from "../../apps/documents/headers";
 import { loadCatalog } from "../../fonts/catalog";
 import { categoryOfWordFamily } from "../../fonts/docx";
 import { knownFont, type FontCategory } from "../../fonts/registry";
@@ -111,6 +112,33 @@ function slotLine(paras: Para[]): [string, string, string] {
   return ["", "", ""];
 }
 
+/** A header or footer whole: its lines, each with its words, its tabs and
+ *  its fields, bold, italic and underlined where they are. Empty lines
+ *  before the first and after the last are left out. */
+function partLines(paras: Para[]): HfDoc {
+  const lines: HfLine[] = [];
+  for (const para of paras) {
+    const runs: HfRun[] = [];
+    const add = (t: string, props?: { b?: boolean; i?: boolean; u?: boolean }) => {
+      if (t) runs.push({ t, ...(props?.b ? { b: true as const } : {}), ...(props?.i ? { i: true as const } : {}), ...(props?.u ? { u: true as const } : {}) });
+    };
+    for (const n of para.inlines) {
+      if (n.t === "text") add(n.props.caps ? n.text.toUpperCase() : n.text, n.props);
+      else if (n.t === "field") add(FIELD_TOKENS[n.name] ?? "", n.props);
+      else if (n.t === "break") add(" ");
+    }
+    const jc = para.props.jc ?? "";
+    lines.push({ ...(jc === "center" ? { a: "center" as const } : jc === "right" || jc === "end" ? { a: "right" as const } : {}), runs });
+  }
+  const blank = (line: HfLine) => !hfText(line).trim();
+  while (lines.length && blank(lines[0])) lines.shift();
+  while (lines.length && blank(lines[lines.length - 1])) lines.pop();
+  return cleanHf({ lines });
+}
+
+/** Whether a part says more than the one plain line the old slots hold. */
+const moreThanALine = (doc: HfDoc): boolean => doc.lines.length > 1 || doc.lines.some((line) => line.runs.some((run) => run.b || run.i || run.u));
+
 function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -207,6 +235,8 @@ export async function readDocx(buffer: ArrayBuffer | Uint8Array, opts: DocxReadO
   const settings: Record<string, unknown> = { ...converted.settings };
 
   const slots: Record<string, string> = {};
+  /** Headers and footers of more than a line (see headers.ts). */
+  const parts: Record<string, string | null> = {};
   for (const band of ["h", "f"]) {
     for (const variant of ["", "1", "e"]) for (const side of ["L", "C", "R"]) slots[`${band}${variant}${side}`] = "";
   }
@@ -285,10 +315,14 @@ export async function readDocx(buffer: ArrayBuffer | Uint8Array, opts: DocxReadO
         slots[`${band}${variant}L`] = l.slice(0, 200);
         slots[`${band}${variant}C`] = c.slice(0, 200);
         slots[`${band}${variant}R`] = r.slice(0, 200);
+        // More than a line, or set in bold: kept whole beside it.
+        const whole = partLines(hf.paras);
+        if (moreThanALine(whole)) Object.assign(parts, hfPatch("0", `${band}${variant}` as HfPart, whole));
       }
     }
   }
   Object.assign(settings, slots);
+  for (const [key, value] of Object.entries(parts)) if (value !== null) settings[key] = value;
   if (docSettings) {
     if (onOff(docSettings, "w:evenAndOddHeaders")) settings.hfEven = true;
     if (onOff(docSettings, "w:mirrorMargins")) settings.mirror = true;

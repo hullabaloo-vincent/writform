@@ -19,13 +19,13 @@ import {
   pageDims,
   sectionSettings,
   sideMargins,
-  slotsForPage,
   type DocSettings,
 } from "../apps/documents/docSettings";
+import { headerPlan, hfEmpty, hfFromSlots, hfOf, hfText, HF_DOC_SET, partFor, slotKeysOf, type HfDoc, type HfPart, type SectionBands } from "../apps/documents/headers";
 import { Composer, type RichRun, type SetPara, type TextStyle } from "../book/engine/compose";
 import type { FaceSet } from "../book/engine/faces";
 import type { Hyphenator } from "../book/engine/hyphenate";
-import type { DisplayList, DLItem, DLPage, DLSection, PageStart, StructNode } from "../book/engine/types";
+import type { BandLine, DisplayList, DLItem, DLPage, DLSection, PageBands, PageStart, StructNode } from "../book/engine/types";
 import type { Warning } from "../book/model/types";
 import { BORDER_PAD_X, BORDER_PAD_Y, noteFormat, noteLabel, noteRestart, shownSize, type SectionProps } from "../editor/schema/sanitize";
 import { CODE_FONT, CODE_SIZE, LIST_HANG, SINGLE } from "../editor/styles/sheet";
@@ -56,6 +56,10 @@ const NOTE_RULE = 144;
 const NOTE_GAP_ABOVE = 7;
 const NOTE_GAP_BELOW = 4;
 const NOTE_SEP = NOTE_GAP_ABOVE + NOTE_GAP_BELOW;
+
+/** The least room between a header or footer of more than a line and the
+ *  text, pt. */
+export const HF_GAP = 6;
 
 /** In a note's reference: where in the column's notes it points. */
 const NOTE_LINK = "#wf-note-";
@@ -1020,6 +1024,9 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
     geo: Geometry;
     /** The number it prints. */
     number: number;
+    /** Its header and footer: the set and the part of each. */
+    h: [string, HfPart];
+    f: [string, HfPart];
     /** Where its text begins in the editor's document (null: nowhere that
      *  can be pointed at); unset until something is placed on it. */
     start?: PageStart | null;
@@ -1062,10 +1069,87 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
     return rows;
   };
 
+  // ---- headers and footers
+  const hfStyle: TextStyle = { family: model.body.family, size: Math.max(7, Math.round(model.body.size * 0.85 * 2) / 2) };
+  const hfFace = faces.face(hfStyle.family, "regular");
+  const hfAsc = faces.ascent(hfFace) * hfStyle.size;
+  const hfDesc = faces.descent(hfFace) * hfStyle.size;
+  const hfLead = hfStyle.size * SINGLE;
+  /** Each section's header and footer (see headers.ts). */
+  const bandsOf: SectionBands[] = headerPlan(
+    runs.map((run) => run.props),
+    s,
+  );
+  /** The lines of a header or footer of more than a line, set to a width
+   *  with its fields filled: each line's items from its left edge and its
+   *  baseline. A tab goes to the middle and then to the right, as in
+   *  Word's header style. */
+  const hfLines = (doc: HfDoc, width: number, fields: Parameters<typeof fillSlot>[1]): DLItem[][] => {
+    const out: DLItem[][] = [];
+    for (const line of doc.lines) {
+      if (!hfText(line).trim()) {
+        out.push([]);
+        continue;
+      }
+      const set = composer.setParagraph({
+        runs: line.runs.map((r): RichRun => ({ text: fillSlot(r.t, fields), ...(r.b ? { bold: true } : {}), ...(r.i ? { italic: true } : {}), ...(r.u ? { underline: true } : {}) })),
+        style: hfStyle,
+        width,
+        align: line.a ?? "left",
+        hyphenate: false,
+        firstFit: true,
+        tabs: {
+          stops: [
+            { pt: width / 2, kind: "c", leader: null },
+            { pt: width, kind: "r", leader: null },
+          ],
+          every: 36,
+          decimal: ".",
+          origin: 0,
+          hang: null,
+        },
+      });
+      for (const l of set.lines) out.push(l.items);
+    }
+    return out;
+  };
+  /** How tall each part stands, by set, part and width (with numbers as
+   *  wide as page numbers get). */
+  const hfHeights = new Map<string, number>();
+  const SAMPLE = { page: 888, pages: 888, title: model.meta.title, author: model.meta.author, date: model.meta.date, format: s.pnFormat };
+  const hfHeight = (gs: DocSettings, set: string, part: HfPart, width: number): number => {
+    const key = `${set}.${part}:${Math.round(width * 100)}`;
+    let h = hfHeights.get(key);
+    if (h === undefined) {
+      const doc = hfOf(gs, set, part);
+      const lines = doc ? hfLines(doc, width, SAMPLE).length : 0;
+      h = lines ? hfAsc + hfDesc + (lines - 1) * hfLead : 0;
+      hfHeights.set(key, h);
+    }
+    return h;
+  };
+  /** A section's sheet with what a page's header and footer take of it:
+   *  the text starts under a header taller than the top margin, and ends
+   *  above a footer taller than the bottom one. */
+  const pageGeometry = (g: Geometry, h: [string, HfPart], f: [string, HfPart]): Geometry => {
+    const hH = hfHeight(g.s, h[0], h[1], g.textW);
+    const fH = hfHeight(g.s, f[0], f[1], g.textW);
+    const top = hH ? Math.max(g.mt, g.s.hd * 72 + hH + HF_GAP) : g.mt;
+    const bottom = fH ? Math.max(g.s.mb * 72, g.s.fd * 72 + fH + HF_GAP) : g.s.mb * 72;
+    if (top === g.mt && bottom === g.s.mb * 72) return g;
+    // (Never less than a third of the sheet for the text.)
+    const colH = Math.max(g.h / 3, g.h - top - bottom);
+    return { ...g, mt: top, colH };
+  };
+
   const flow = (): { pages: PageBuild[]; sections: DLSection[] } => {
     const pages: PageBuild[] = [];
     const sections: DLSection[] = [];
-    let geo = geometryOf(s, runs[0].props);
+    /** The section's sheet, and the page's (see `pageGeometry`). */
+    let sheet = geometryOf(s, runs[0].props);
+    let geo = sheet;
+    let bands = bandsOf[0];
+    let sectionStarts = false;
     let nextNumber = s.pnStart;
     let col = 0;
     let y = 0;
@@ -1115,7 +1199,12 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
     };
     const newPage = () => {
       closeColumn();
-      pages.push({ items: [], lines: [], geo, number: nextNumber });
+      const first = sectionStarts;
+      sectionStarts = false;
+      const h: [string, HfPart] = [bands.hdr, partFor("h", first, bands, s, nextNumber)];
+      const f: [string, HfPart] = [bands.ftr, partFor("f", first, bands, s, nextNumber)];
+      geo = pageGeometry(sheet, h, f);
+      pages.push({ items: [], lines: [], geo, number: nextNumber, h, f });
       nextNumber += 1;
       col = 0;
       openColumn();
@@ -1151,13 +1240,20 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
       return { ids, full, least: sep + (rowsOfNote(ids[0], geo.colW)[0]?.h ?? 0) };
     };
 
-    for (const run of runs) {
+    for (const [ri, run] of runs.entries()) {
       // Closed on the sheet it was set on, before the next section's.
       closeColumn();
-      geo = geometryOf(s, run.props);
+      sheet = geometryOf(s, run.props);
+      geo = sheet;
+      bands = bandsOf[ri];
+      sectionStarts = true;
       if (run.props?.pn !== undefined) nextNumber = run.props.pn;
       newPage();
-      const units = unitsOf(run.blocks, geo.colW, geo.colH);
+      // (What must fit on a page fits on any of the section's: the one
+      // with the least room, whichever header it has.)
+      let least = sheet.colH;
+      for (const hp of ["h", "h1", "he"] as const) for (const fp of ["f", "f1", "fe"] as const) least = Math.min(least, pageGeometry(sheet, [bands.hdr, hp], [bands.ftr, fp]).colH);
+      const units = unitsOf(run.blocks, sheet.colW, least);
 
       for (let ui = 0; ui < units.length; ui += 1) {
         let u = units[ui];
@@ -1348,11 +1444,22 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
     ({ pages, sections } = flow());
   }
 
-  // ---- headers, footers and line numbers
-  const hfStyle: TextStyle = { family: model.body.family, size: Math.max(7, Math.round(model.body.size * 0.85 * 2) / 2) };
-  const hfFace = faces.face(hfStyle.family, "regular");
+  // ---- headers, footers and line numbers on each page
+  const pushed = (pt: number) => Math.max(0, Math.round(pt * 100) / 100);
   const numberStyle: TextStyle = { family: model.body.family, size: Math.max(6, Math.min(9, model.body.size * 0.7)) };
   const lastNumber = pages.length ? pages[pages.length - 1].number : s.pnStart;
+  /** What a page's header or footer says, for the screen: its own lines,
+   *  else (the document's set) the one line of the old slots. */
+  const linesOf = ([set, part]: [string, HfPart], gs: DocSettings, fields: Parameters<typeof fillSlot>[1]): BandLine[] => {
+    let doc = hfOf(gs, set, part);
+    if (!doc && set === HF_DOC_SET) {
+      const [l, c, r] = slotKeysOf(part);
+      doc = hfFromSlots(gs[l], gs[c], gs[r]);
+    }
+    if (!doc || hfEmpty(doc)) return [];
+    return doc.lines.map((line): BandLine => ({ ...(line.a === "center" || line.a === "right" ? { a: line.a } : {}), runs: line.runs.map((r) => ({ ...r, t: fillSlot(r.t, fields) })) }));
+  };
+  const shown: [BandLine[], BandLine[]][] = [];
   const out: DLPage[] = pages.map((build, index) => {
     const geo = build.geo;
     const gs = geo.s;
@@ -1366,7 +1473,16 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
       date: model.meta.date,
       format: gs.pnFormat,
     };
-    const slots = slotsForPage(gs, index, n);
+    void index;
+    // (A tagged PDF: a running head or foot, said to be one.)
+    const running = (items: DLItem[], which: -1 | -2): DLItem[] => items.map((it): DLItem => (struct && it.t === "text" ? { ...it, s: which } : it));
+    /** A header or footer of more than a line: a header's lines down from
+     *  its distance from the paper's edge, a footer's up from its own. */
+    const rich = (doc: HfDoc, which: -1 | -2): DLItem[] => {
+      const lines = hfLines(doc, geo.textW, fields);
+      const first = which === -1 ? gs.hd * 72 + hfAsc : geo.h - gs.fd * 72 - hfDesc - (lines.length - 1) * hfLead;
+      return lines.flatMap((items, k) => running(place(items, x0, first + k * hfLead), which));
+    };
     const band = (texts: [string, string, string], baseline: number, which: -1 | -2): DLItem[] => {
       const set: DLItem[] = [];
       texts.forEach((raw, side) => {
@@ -1374,13 +1490,22 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
         if (!text) return;
         const line = composer.setLine(text, hfStyle);
         const x = side === 0 ? x0 : side === 1 ? x0 + (geo.textW - line.width) / 2 : x0 + geo.textW - line.width;
-        // (A tagged PDF: a running head or foot, said to be one.)
-        set.push(...place(line.items, x, baseline).map((it): DLItem => (struct && it.t === "text" ? { ...it, s: which } : it)));
+        set.push(...running(place(line.items, x, baseline), which));
       });
       return set;
     };
-    const header = band(slots.header, gs.hd * 72 + faces.ascent(hfFace) * hfStyle.size, -1);
-    const footer = band(slots.footer, geo.h - gs.fd * 72 - faces.descent(hfFace) * hfStyle.size, -2);
+    /** One band: its own lines where the part has them, else (the
+     *  document's set) the one line the old slots hold. */
+    const bandOf = ([set, part]: [string, HfPart], which: -1 | -2): DLItem[] => {
+      const doc = hfOf(gs, set, part);
+      if (doc) return rich(doc, which);
+      if (set !== HF_DOC_SET) return [];
+      const [l, c, r] = slotKeysOf(part);
+      return band([gs[l], gs[c], gs[r]], which === -1 ? gs.hd * 72 + hfAsc : geo.h - gs.fd * 72 - hfDesc, which);
+    };
+    const header = bandOf(build.h, -1);
+    const footer = bandOf(build.f, -2);
+    shown.push([linesOf(build.h, gs, fields), linesOf(build.f, gs, fields)]);
     const numbers: DLItem[] = [];
     if (gs.lineNumbers) {
       build.lines.forEach((line, i) => {
@@ -1435,6 +1560,17 @@ function layoutPass(input: DocLayoutInput, notePage?: Map<number, number>): Disp
     insideMargin: s.gutter,
     starts: pages.map((build) => build.start ?? null),
     bodyH: pages.map((build) => build.geo.colH),
+    bands: pages.map(
+      (build, k): PageBands => ({
+        h: build.h,
+        f: build.f,
+        ...(shown[k][0].length ? { hl: shown[k][0] } : {}),
+        ...(shown[k][1].length ? { fl: shown[k][1] } : {}),
+        top: pushed(build.geo.mt - build.geo.s.mt * 72),
+        bot: pushed(build.geo.h - build.geo.mt - build.geo.colH - build.geo.s.mb * 72),
+      }),
+    ),
+    hf: { size: hfStyle.size, hd: s.hd * 72, fd: s.fd * 72 },
     ...(struct ? { struct } : {}),
   };
 }

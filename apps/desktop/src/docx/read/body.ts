@@ -47,7 +47,7 @@ export type Inline =
       rot?: 90 | 180 | 270;
     }
   /** A field the reader keeps as a field (headers and footers). */
-  | { t: "field"; name: string }
+  | { t: "field"; name: string; props?: RProps }
   /** A footnote or endnote, with what it says. */
   | { t: "note"; kind: "foot" | "end"; inlines: Inline[]; rev?: FileRevs };
 
@@ -666,14 +666,14 @@ export class BodyReader {
             const top = this.fields[this.fields.length - 1];
             if (top && top.phase === "instr") {
               Object.assign(top, fieldStart(top.instr));
-              if (top.keep && this.fields.length === 1) cur().inlines.push({ t: "field", name: top.keep });
+              if (top.keep && this.fields.length === 1) cur().inlines.push({ t: "field", name: top.keep, props: rp });
             }
           } else if (type === "end") {
             const top = this.fields.pop();
             // A field with no stored result still names what goes there.
             if (top && top.phase === "instr" && this.keepFields && this.fields.length === 0) {
               const kept = KEPT_FIELDS.exec(top.instr);
-              if (kept) cur().inlines.push({ t: "field", name: kept[1].toUpperCase() });
+              if (kept) cur().inlines.push({ t: "field", name: kept[1].toUpperCase(), props: rp });
             }
           }
           break;
@@ -775,7 +775,11 @@ export class BodyReader {
           }
           case "w:fldSimple": {
             const field = fieldStart(c.attrs["w:instr"] ?? "");
-            if (field.keep && this.fields.length === 0) cur().inlines.push({ t: "field", name: field.keep });
+            if (field.keep && this.fields.length === 0) {
+              // (Set as its result is: the run inside says how.)
+              const direct = readRPr(child(child(c, "w:r"), "w:rPr"), this.theme);
+              cur().inlines.push({ t: "field", name: field.keep, props: { ...style.rPr, ...this.styles.char(direct.styleId), ...direct } });
+            }
             this.fields.push(field);
             inline(c, own);
             this.fields.pop();

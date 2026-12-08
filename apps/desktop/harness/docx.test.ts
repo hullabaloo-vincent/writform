@@ -272,7 +272,7 @@ function packageFaults(files: Record<string, string>, binaries: string[]): strin
   check("every feature survives the round trip", a === b, a === b ? "" : `…${a.slice(Math.max(0, at - 60), at + 80)}  ≠  …${b.slice(Math.max(0, at - 60), at + 80)}`);
 
   const got = settingsFrom((k) => read.settings[k]);
-  const diff = (Object.keys(settings) as (keyof DocSettings)[]).filter((k) => got[k] !== settings[k]);
+  const diff = (Object.keys(settings) as (keyof DocSettings)[]).filter((k) => k !== "hf" && got[k] !== settings[k]);
   check("page setup, headers and footers survive", diff.length === 0, diff.map((k) => `${k}: ${String(settings[k])} → ${String(got[k])}`).join(", "));
   check("title and author come back", read.meta.title === "Every feature" && read.meta.author === "A. Writer");
 
@@ -504,7 +504,7 @@ function packageFaults(files: Record<string, string>, binaries: string[]): strin
   while (at < a.length && a[at] === b[at]) at += 1;
   check("tables, notes, contents, captions and sections survive the round trip", a === b, a === b ? "" : `…${a.slice(Math.max(0, at - 90), at + 110)}  ≠  …${b.slice(Math.max(0, at - 90), at + 110)}`);
   const got = settingsFrom((k) => read.settings[k]);
-  const diff = (Object.keys(settings) as (keyof DocSettings)[]).filter((k) => got[k] !== settings[k]);
+  const diff = (Object.keys(settings) as (keyof DocSettings)[]).filter((k) => k !== "hf" && got[k] !== settings[k]);
   check("…and the document's own page setup is the last section's, its numbering the first's", diff.length === 0, diff.map((k) => `${k}: ${String(got[k])} ≠ ${String(settings[k])}`).join(", "));
 }
 

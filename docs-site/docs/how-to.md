@@ -25,6 +25,9 @@ says Ctrl and ⌥ where it says Alt.
 2. For a header or footer, type in its left, center or right slot and use
    **Add a field** for the page number, page count, title, author or date.
    Tick *Different first page* to leave a title page clean.
+   For a header of several lines, turn on page view and double click the
+   header on the page. Type it there, press Tab to move text to the middle
+   and then to the right, and press Esc when you are done.
 3. Press the eye button to **preview** every page as it will print.
 4. **Ctrl+P** prints. **Export** saves the same pages as a PDF, or the
    document as Word.

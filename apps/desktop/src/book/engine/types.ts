@@ -205,6 +205,26 @@ export interface PageStart {
   also?: { pos: number; inline: boolean }[];
 }
 
+/** A line of a header or footer as a page shows it (its fields filled). */
+export interface BandLine {
+  a?: "center" | "right";
+  runs: { t: string; b?: true; i?: true; u?: true }[];
+}
+
+export interface PageBands {
+  /** The header's set and part, and the footer's. */
+  h: [set: string, part: string];
+  f: [set: string, part: string];
+  /** Their lines, where they have any (a tab goes to the middle, the next
+   *  one to the right). */
+  hl?: BandLine[];
+  fl?: BandLine[];
+  /** How much lower the text starts than the top margin, and how much
+   *  higher it ends than the bottom margin. */
+  top: number;
+  bot: number;
+}
+
 export interface DisplayList {
   trim: { w: number; h: number };
   faces: FaceRef[];
@@ -219,9 +239,17 @@ export interface DisplayList {
    *  over, a table row cut in two), and how tall its text area is, pt. */
   starts?: (PageStart | null)[];
   bodyH?: number[];
+  /** Each page's header and footer, for the screen. */
+  bands?: PageBands[];
+  /** The size they are set in, and how far they stand from the paper's
+   *  edges, pt. */
+  hf?: { size: number; hd: number; fd: number };
   /** Documents whose footnotes start again on each page: every note's label
    *  as set (all of them, in the order cited). */
   noteLabels?: string[];
+  /** Documents: each page's header and footer. Which they are (a set and
+   *  a part, see apps/documents/headers.ts), and how far a header or a
+   *  footer taller than its margin pushed the text in, pt. */
   /** Documents, when asked for: the structure the items' `s` point into. */
   struct?: StructNode[];
 }

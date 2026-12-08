@@ -63,6 +63,7 @@ import { bookSource } from "../../book/preview/usePreviewLayout";
 import { scriptedAsDocument } from "../../doclayout/scripted";
 import { docSource, scriptSource } from "../../doclayout/useDocLayout";
 import { exactPageView, usePageMap } from "../../doclayout/usePageMap";
+import { HeaderEditing } from "../../editor/header/HeaderEditing";
 import { scanStructure } from "../../book/model/structure";
 import { toast } from "../../platform";
 import { authorName, useLocalProfile } from "../../stores/localProfile";
@@ -309,7 +310,7 @@ function LocalEditorInner({
       }),
       FeedbackHighlights,
       ReadAloudHighlight,
-      Paginate.configure({ getSpec: () => specRef.current, getMap: () => pageMapRef.current, onLayout: (layout) => setPagesExact(layout ? layout.pages : null) }),
+      Paginate.configure({ getSpec: () => specRef.current, getMap: () => pageMapRef.current, showBands: () => format === "none", onLayout: (layout) => setPagesExact(layout ? layout.pages : null) }),
       formatKeymap(format),
       // One heading per chapter id (the story plan's tie to a chapter).
       ChapterIdGuard.configure({ known: (cid) => !!provider && knowsChapter(provider.doc, cid) }),
@@ -1064,6 +1065,7 @@ function LocalEditorInner({
             {editor && meta.format === "none" && rulerOn && !rulerPhone && (
               <Ruler editor={editor} ydoc={provider.doc} settings={docSettings} styleStops={(node) => styleTabStops(node, docStyles.formatRef.current?.styles)} />
             )}
+            {editor && meta.format === "none" && pageGuides && <HeaderEditing editor={editor} ydoc={provider.doc} settings={docSettings} />}
           </div>
           <ZoomFrame scroller={scrollRef} paper={pageSpecFor(meta.format, docSettings)}>
           <div

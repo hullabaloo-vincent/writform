@@ -219,11 +219,17 @@ export interface SectionProps {
   cols?: number;
   /** Restart page numbering at this number. */
   pn?: number;
+  /** The header and the footer it has, by set (apps/documents/headers.ts).
+   *  Unsaid: the same as the section before. */
+  hdr?: string;
+  ftr?: string;
+  /** Its first page has a header and footer of its own. */
+  first?: boolean;
 }
 
 /**
  * A paragraph that starts a section says so in one string: `sect`, then any
- * of `size:a4 land:1 cols:2 pn:1 mt:1 mr:1 mb:1 ml:1`. (One string, like a
+ * of `size:a4 land:1 cols:2 pn:1 mt:1 mr:1 mb:1 ml:1 hdr:2 ftr:2 first:1`. (One string, like a
  * border: see `parseBorder`.) Null when the value doesn't start a section.
  */
 export function parseSection(v: unknown): SectionProps | null {
@@ -241,6 +247,8 @@ export function parseSection(v: unknown): SectionProps | null {
     else if (key === "land") out.landscape = raw === "1";
     else if (key === "cols" && Number.isInteger(n) && n >= 1 && n <= 3) out.cols = n;
     else if (key === "pn" && Number.isInteger(n) && n >= 0 && n <= 99999) out.pn = n;
+    else if ((key === "hdr" || key === "ftr") && /^[a-z0-9]{1,8}$/.test(raw)) out[key] = raw;
+    else if (key === "first") out.first = raw === "1";
     else if ((key === "mt" || key === "mr" || key === "mb" || key === "ml") && Number.isFinite(n) && n >= 0 && n <= 3) out[key] = n;
   }
   return out;
@@ -253,6 +261,11 @@ export function encodeSection(p: SectionProps | null): string | null {
   if (p.landscape !== undefined) tokens.push(`land:${p.landscape ? 1 : 0}`);
   if (p.cols !== undefined && Number.isInteger(p.cols) && p.cols >= 1 && p.cols <= 3) tokens.push(`cols:${p.cols}`);
   if (p.pn !== undefined && Number.isInteger(p.pn) && p.pn >= 0) tokens.push(`pn:${p.pn}`);
+  for (const key of ["hdr", "ftr"] as const) {
+    const v = p[key];
+    if (v !== undefined && /^[a-z0-9]{1,8}$/.test(v)) tokens.push(`${key}:${v}`);
+  }
+  if (p.first) tokens.push("first:1");
   for (const key of ["mt", "mr", "mb", "ml"] as const) {
     const v = p[key];
     if (v !== undefined && Number.isFinite(v) && v >= 0 && v <= 3) tokens.push(`${key}:${Math.round(v * 1000) / 1000}`);

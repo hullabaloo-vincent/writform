@@ -6324,6 +6324,7 @@ textarea.wf-el-shape-text {
 /* Page view: the paginator supplies --wfd-fill so the last page reads as a
    full sheet instead of stopping mid-page. */
 .wf-page[data-paged] .wf-doc-content .ProseMirror {
+  padding-top: calc(var(--wfd-mt, 0.86in) + var(--wfd-head, 0px));
   padding-bottom: calc(var(--wfd-mb, 1in) + var(--wfd-fill, 0px));
 }
 
@@ -10599,6 +10600,165 @@ body {
 .wf-page-gap span {
   margin-left: 14px;
   color: rgba(255, 255, 255, 0.42);
+}
+
+/* A page's header and footer, where they print. */
+.wf-rh {
+  position: absolute;
+  box-sizing: border-box;
+  min-height: 1.2em;
+  font-family: var(--wfd-font, inherit);
+  line-height: 1.2;
+  color: #17171b;
+  pointer-events: auto;
+  cursor: default;
+  border-radius: 2px;
+  outline: 1px dashed transparent;
+  outline-offset: 3px;
+  transition: outline-color 0.12s;
+}
+.wf-rh-f {
+  transform: translateY(-100%);
+}
+.wf-rh-f.wf-rh-last {
+  transform: none;
+}
+.wf-rh:hover {
+  outline-color: rgba(0, 0, 0, 0.22);
+}
+.wf-rh-line {
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.wf-rh-c {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: pre;
+}
+.wf-rh-r {
+  position: absolute;
+  right: 0;
+  white-space: pre;
+}
+/* …and while one is being written: the page's text steps back. */
+.wf-page.wf-rh-open .wf-doc-content .ProseMirror {
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+.wf-rh.wf-rh-editing {
+  outline-color: rgba(60, 110, 220, 0.7);
+  z-index: 3;
+  cursor: text;
+}
+.wf-rh-editing .wf-rh-lines {
+  display: none;
+}
+.wf-rh-edit .ProseMirror {
+  min-height: 1.2em;
+  padding: 0;
+  outline: none;
+  white-space: pre-wrap;
+  tab-size: 8;
+  caret-color: currentColor;
+}
+.wf-rh-edit .ProseMirror p {
+  margin: 0;
+  text-indent: 0;
+}
+.wf-rh-edit .ProseMirror p[data-align="center"] {
+  text-align: center;
+}
+.wf-rh-edit .ProseMirror p[data-align="right"] {
+  text-align: right;
+}
+.wf-rh-bar {
+  position: absolute;
+  left: -4px;
+  bottom: calc(100% + 9px);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--wf-border);
+  border-radius: 7px;
+  background: var(--wf-bg-raised);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  color: var(--wf-text, #e8e8ee);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  z-index: 4;
+}
+.wf-rh-name {
+  margin: 0 6px 0 2px;
+  font-weight: 600;
+}
+.wf-rh-bar button {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.wf-rh-bar button:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.wf-rh-bar button.active {
+  background: rgba(255, 255, 255, 0.17);
+}
+.wf-rh-bar select {
+  height: 24px;
+  border: 1px solid var(--wf-border);
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.wf-rh-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px;
+}
+.wf-rh-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--wf-border);
+}
+.wf-rh-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  margin: 0;
+  color: rgba(0, 0, 0, 0.45);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wf-paper-dark .wf-rh-hint {
+  color: rgba(255, 255, 255, 0.5);
+}
+.wf-paper-dark .wf-rh {
+  color: #e6e6ea;
+}
+.wf-paper-dark .wf-rh:hover {
+  outline-color: rgba(255, 255, 255, 0.3);
+}
+.wf-chapter-only .wf-rh {
+  display: none;
 }
 
 /* Boundary inside a block too tall to push: hairline fallback. */
