@@ -2,7 +2,9 @@ import { memo } from "react";
 
 import { normalizeAttachmentSrc } from "../../lib/backend";
 import { viewMatrix } from "../../editor/schema/sanitize";
+import { onDarkPaper } from "../../editor/ui/darkPaper";
 import type { DisplayList, DLItem, DLPage, DLText, FaceRef } from "../engine/types";
+import { useBookPaper } from "./midnight";
 
 /**
  * One page of the display list as SVG: the very runs the PDF writer draws,
@@ -23,22 +25,28 @@ export const PageSvg = memo(function PageSvg({
   paper: "cream" | "white";
 }) {
   const { w, h } = page.size ?? dl.trim;
+  // The paper edition (midnight.ts): a dark edition dresses the sheet in
+  // its ground and ink, and colours the layout gave a colour of their own
+  // are shown as they read on that paper. The print stock (cream/white)
+  // is Light's alone; an edition never reaches the layout.
+  const edition = useBookPaper((s) => s.paper);
+  const remap = edition === "midnight" ? onDarkPaper : undefined;
   return (
     <svg
-      className={`wf-bp-page wf-bp-paper-${paper}`}
+      className={`wf-bp-page wf-bp-paper-${paper}${edition === "light" ? "" : ` wf-bp-edition-${edition}`}`}
       viewBox={`0 0 ${w} ${h}`}
       width={width}
       height={(width * h) / w}
       aria-label={page.folio ? `Page ${page.folio}` : `Page ${page.n}`}
     >
       <rect className="wf-bp-sheet" width={w} height={h} />
-      {page.items.map((it, i) => item(it, i, dl.faces, page.n))}
+      {page.items.map((it, i) => item(it, i, dl.faces, page.n, remap))}
     </svg>
   );
 });
 
-function item(it: DLItem, key: number, faces: FaceRef[], page: number) {
-  if (it.t === "text") return <TextRun key={key} it={it} face={faces[it.face]} />;
+function item(it: DLItem, key: number, faces: FaceRef[], page: number, remap?: (color: string) => string) {
+  if (it.t === "text") return <TextRun key={key} it={it} face={faces[it.face]} {...(remap ? { remap } : {})} />;
   if (it.t === "rule") {
     if (it.wave) {
       // A wave along the line, as the PDF draws it.
@@ -51,9 +59,9 @@ function item(it: DLItem, key: number, faces: FaceRef[], page: number) {
         d += ` Q${(x + end) / 2} ${it.y1 + (up ? -a : a) * 2} ${end} ${it.y1}`;
         up = !up;
       }
-      return <path key={key} d={d} fill="none" stroke={it.color ?? "currentColor"} strokeWidth={it.w} />;
+      return <path key={key} d={d} fill="none" stroke={it.color ? (remap ? remap(it.color) : it.color) : "currentColor"} strokeWidth={it.w} />;
     }
-    return <line key={key} x1={it.x1} y1={it.y1} x2={it.x2} y2={it.y2} stroke={it.color ?? "currentColor"} strokeWidth={it.w} {...(it.dash ? { strokeDasharray: it.dash.join(" ") } : {})} />;
+    return <line key={key} x1={it.x1} y1={it.y1} x2={it.x2} y2={it.y2} stroke={it.color ? (remap ? remap(it.color) : it.color) : "currentColor"} strokeWidth={it.w} {...(it.dash ? { strokeDasharray: it.dash.join(" ") } : {})} />;
   }
   if (it.t === "rect") return <rect key={key} x={it.x} y={it.y} width={it.w} height={it.h} fill={it.color} />;
   // Links and anchors are for the PDF; the preview only shows the page.
@@ -108,7 +116,7 @@ function item(it: DLItem, key: number, faces: FaceRef[], page: number) {
 
 /** One run of set text, each word where the typesetter put it. (A book's
  *  cover draws its words with this too.) */
-export function TextRun({ it, face }: { it: DLText; face: FaceRef | undefined }) {
+export function TextRun({ it, face, remap }: { it: DLText; face: FaceRef | undefined; /** A colour of the run's own, as it reads on a dark paper edition. */ remap?: (color: string) => string }) {
   const words = it.text.split(" ");
   // Faces without a bold are drawn bold by stroking — exactly as in the PDF.
   const fakeBold = !!face?.fakeBold;
@@ -121,14 +129,15 @@ export function TextRun({ it, face }: { it: DLText; face: FaceRef | undefined })
     ...(it.feat?.length ? { fontFeatureSettings: it.feat.map((f) => `"${f}" 1`).join(", ") } : {}),
     ...(it.cs ? { letterSpacing: it.cs } : {}),
   };
-  const color = it.color ?? "currentColor";
+  const shown = it.color ? (remap ? remap(it.color) : it.color) : undefined;
+  const color = shown ?? "currentColor";
   return (
     <text
       x={it.x}
       y={it.y}
       style={style}
       data-src={it.src}
-      {...(it.color ? { fill: it.color } : {})}
+      {...(shown ? { fill: shown } : {})}
       {...(fakeBold ? { stroke: color, strokeWidth: it.size * 0.035 } : {})}
       // A family without an italic is slanted about its baseline, as in the PDF.
       {...(face?.fakeItalic ? { transform: `translate(${0.21 * it.y} 0) skewX(-11.86)` } : {})}
