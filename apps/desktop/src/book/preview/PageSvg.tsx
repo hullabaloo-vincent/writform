@@ -2,7 +2,7 @@ import { memo } from "react";
 
 import { normalizeAttachmentSrc } from "../../lib/backend";
 import { viewMatrix } from "../../editor/schema/sanitize";
-import { onDarkPaper } from "../../editor/ui/darkPaper";
+import { onDarkPaper, onRowsOwnPaper } from "../../editor/ui/darkPaper";
 import type { DisplayList, DLItem, DLPage, DLText, FaceRef } from "../engine/types";
 import { useBookPaper } from "./midnight";
 
@@ -30,7 +30,7 @@ export const PageSvg = memo(function PageSvg({
   // are shown as they read on that paper. The print stock (cream/white)
   // is Light's alone; an edition never reaches the layout.
   const edition = useBookPaper((s) => s.paper);
-  const remap = edition === "midnight" ? onDarkPaper : undefined;
+  const remap = edition === "midnight" ? onDarkPaper : edition === "rows-own" ? onRowsOwnPaper : undefined;
   return (
     <svg
       className={`wf-bp-page wf-bp-paper-${paper}${edition === "light" ? "" : ` wf-bp-edition-${edition}`}`}

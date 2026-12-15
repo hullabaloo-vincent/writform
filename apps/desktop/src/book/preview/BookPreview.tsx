@@ -16,6 +16,7 @@ export function BookPaperSelect() {
     <select className="wf-bp-paper-choice" title="Paper" value={paper} onChange={(e) => set(e.target.value as BookPaper)}>
       <option value="light">Light paper</option>
       <option value="midnight">Midnight paper</option>
+      <option value="rows-own">Row's Own paper</option>
     </select>
   );
 }

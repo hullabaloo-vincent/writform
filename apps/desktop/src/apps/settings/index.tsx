@@ -1,4 +1,4 @@
-import { useDarkPaper } from "../../editor/ui/darkPaper";
+import { useDarkPaper, type PaperChoice } from "../../editor/ui/darkPaper";
 import { useAppTheme, type AppTheme } from "../../lib/theme";
 import type { Kinds } from "../../editor/autocorrect/engine";
 import { useAutoCorrect } from "../../editor/autocorrect/store";
@@ -886,19 +886,22 @@ function AppearanceSection() {
         Theme
         <select value={theme.theme} onChange={(e) => theme.set(e.target.value as AppTheme)}>
           <option value="dark">Dark</option>
+          <option value="rows-own">Row’s Own</option>
         </select>
       </label>
       <label className="wf-settings-field">
         Writing paper
-        <select value={paper.dark ? "dark" : "light"} onChange={(e) => paper.set(e.target.value === "dark")}>
+        <select value={paper.paper} onChange={(e) => paper.setPaper(e.target.value as PaperChoice)}>
           <option value="light">Light</option>
           <option value="dark">Dark</option>
+          <option value="rows-own">Row’s Own</option>
         </select>
       </label>
       <p className="wf-session-meta">
-        The page you write on. Dark shows the page dark with light text; colored text is made
-        lighter where it could not be read. This is for the screen only: print, PDF and Word
-        files are unchanged. On this device only.
+        The page you write on, whichever theme the app is wearing. Dark shows the page dark
+        with light text; colored text is made lighter where it could not be read. Row’s Own is
+        a near-black paper with silver ink and a teal heart. This is for the screen only:
+        print, PDF and Word files are unchanged. On this device only.
       </p>
     </>
   );

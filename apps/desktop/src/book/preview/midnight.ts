@@ -1,11 +1,12 @@
 import { create } from "zustand";
 
-import { DARK_INK, DARK_PAPER } from "../../editor/ui/darkPaper";
+import { DARK_INK, DARK_PAPER, ROWS_OWN_INK, ROWS_OWN_PAPER } from "../../editor/ui/darkPaper";
 
 /**
  * The paper a book is shown and printed on: Light, as books have
- * always been; or Midnight — a black-page edition, the dark writing
- * paper carried into the book. An edition colours the sheet and the
+ * always been; Midnight — a black-page edition, the dark writing
+ * paper carried into the book; or Row's Own — the same dress as the
+ * Row's Own writing paper. An edition colours the sheet and the
  * ink; it never touches the typesetting, so every edition of a book
  * has the same pages in the same places.
  *
@@ -18,16 +19,18 @@ import { DARK_INK, DARK_PAPER } from "../../editor/ui/darkPaper";
  * writing surface's store (editor/ui/darkPaper.ts), whose constants
  * and colour helpers it borrows.
  */
-export type BookPaper = "light" | "midnight";
+export type BookPaper = "light" | "midnight" | "rows-own";
 
 /** A dark edition's name for the press options (Light is their absence). */
-export type DarkEdition = "midnight";
+export type DarkEdition = "midnight" | "rows-own";
 
 const KEY = "wf-book-paper";
 
 function initialPaper(): BookPaper {
   try {
-    return localStorage.getItem(KEY) === "midnight" ? "midnight" : "light";
+    const stored = localStorage.getItem(KEY);
+    if (stored === "midnight" || stored === "rows-own") return stored;
+    return "light";
   } catch {
     return "light";
   }
@@ -51,16 +54,16 @@ export function darkEdition(paper: BookPaper): DarkEdition | null {
 }
 
 /** A dark edition's ground and ink, from the papers of record. */
-export function editionPalette(_edition: DarkEdition): { ground: string; ink: string } {
-  return { ground: DARK_PAPER, ink: DARK_INK };
+export function editionPalette(edition: DarkEdition): { ground: string; ink: string } {
+  return edition === "midnight" ? { ground: DARK_PAPER, ink: DARK_INK } : { ground: ROWS_OWN_PAPER, ink: ROWS_OWN_INK };
 }
 
 /** How an edition is named in a summary line. */
-export function editionName(_edition: DarkEdition): string {
-  return "midnight edition";
+export function editionName(edition: DarkEdition): string {
+  return edition === "midnight" ? "midnight edition" : "Row's Own edition";
 }
 
 /** How an edition is named in a file name. */
-export function editionSuffix(_edition: DarkEdition): string {
-  return " (midnight)";
+export function editionSuffix(edition: DarkEdition): string {
+  return edition === "midnight" ? " (midnight)" : " (rows-own)";
 }

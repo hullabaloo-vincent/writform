@@ -39,10 +39,10 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   check("a choice is kept exactly as chosen", useBookPaper.getState().paper === "midnight" && localStorage.getItem("wf-book-paper") === "midnight");
   act(() => useBookPaper.getState().set("light"));
   check("…and Light likewise", useBookPaper.getState().paper === "light" && localStorage.getItem("wf-book-paper") === "light");
-  check("Light names no dark edition; Midnight names itself", darkEdition("light") === null && darkEdition("midnight") === "midnight");
+  check("Light names no dark edition; the dark editions name themselves", darkEdition("light") === null && darkEdition("midnight") === "midnight" && darkEdition("rows-own") === "rows-own");
   check(
-    "the edition's palette is the dark paper of record",
-    editionPalette("midnight").ground === "#1d1d22" && editionPalette("midnight").ink === "#dcdce2",
+    "the editions' palettes are the papers of record",
+    editionPalette("midnight").ground === "#1d1d22" && editionPalette("midnight").ink === "#dcdce2" && editionPalette("rows-own").ground === "#0b1216" && editionPalette("rows-own").ink === "#e6fffa",
   );
   act(() => useBookPaper.getState().set("midnight"));
 }
@@ -63,9 +63,10 @@ const request = (press?: LayoutRequest["press"]): LayoutRequest => ({ kind: "pap
 
 const lightDl = (await session.layout(request())).dl;
 const midnightDl = (await session.layout(request({ paper: "midnight" }))).dl;
+const rowsOwnDl = (await session.layout(request({ paper: "rows-own" }))).dl;
 check(
   "the display list is the same on every paper — an edition never reaches the layout",
-  JSON.stringify(lightDl) === JSON.stringify(midnightDl),
+  JSON.stringify(lightDl) === JSON.stringify(midnightDl) && JSON.stringify(lightDl) === JSON.stringify(rowsOwnDl),
   `${lightDl.pages.length} pages`,
 );
 
@@ -84,11 +85,18 @@ const fillsOf = async (bytes: Uint8Array): Promise<string[][]> => {
 
 const light = (await session.pdf(request(), () => {})).bytes;
 const midnight = (await session.pdf(request({ paper: "midnight" }), () => {})).bytes;
+const rowsOwn = (await session.pdf(request({ paper: "rows-own" }), () => {})).bytes;
 
 {
   const lf = await fillsOf(light);
   const mf = await fillsOf(midnight);
-  check("every edition has the same number of pages", lf.length === mf.length, `${lf.length} pages`);
+  const rf = await fillsOf(rowsOwn);
+  check("every edition has the same number of pages", lf.length === mf.length && lf.length === rf.length, `${lf.length} pages`);
+  check(
+    "a Row's Own page's first fill is its ground, and its text is set in its ink",
+    rf.every((fills) => fills[0]?.toLowerCase() === "#0b1216") && rf[0].some((f) => f.toLowerCase() === "#e6fffa"),
+    rf[0]?.join(" | "),
+  );
   check("a Light page is painted no ground — the file it always was", lf.every((fills) => fills[0]?.toLowerCase() !== "#1d1d22" && fills[0]?.toLowerCase() !== "#0b1216"), lf[0]?.join(" | "));
   check(
     "a Midnight page's first fill is its ground, and its text is set in its ink",
@@ -118,7 +126,7 @@ const midnight = (await session.pdf(request({ paper: "midnight" }), () => {})).b
   // nothing of editions leaves a colour as it was set.
   const { FaceSet } = await import("../src/book/engine/faces");
   const { renderPdf } = await import("../src/book/render/pdf");
-  const { onDarkPaper } = await import("../src/editor/ui/darkPaper");
+  const { onDarkPaper, onRowsOwnPaper } = await import("../src/editor/ui/darkPaper");
   const faces = new FaceSet(await loadFontFiles(["garamond"]));
   const face = faces.face("garamond", "regular");
   const dl = {
@@ -157,6 +165,9 @@ const midnight = (await session.pdf(request({ paper: "midnight" }), () => {})).b
     mFills.join(" | "),
   );
   check("…and its rule is stroked in the remapped colour", (await strokeOf(mBytes)).some((s) => s.toLowerCase() === onDarkPaper("#c00000")), (await strokeOf(mBytes)).join(" | "));
+  const rBytes = await renderPdf(dl as never, fonts as never, new Map(), undefined, { color: "rgb", paper: "rows-own" });
+  const rFills = (await fillsOf(rBytes))[0].map((f) => f.toLowerCase());
+  check("…and for Row's Own, against its own ground", rFills[0] === "#0b1216" && rFills.includes(onRowsOwnPaper("#c00000")) && rFills.includes("#e6fffa"), rFills.join(" | "));
 }
 
 // ------------------------------------------- pictures on the edition's ground

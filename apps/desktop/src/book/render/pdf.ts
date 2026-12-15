@@ -56,7 +56,7 @@ import { zlibSync } from "fflate";
 import type * as fontkit from "fontkit";
 import PDFDocument from "pdfkit";
 
-import { DARK_INK, DARK_PAPER, onDarkPaper } from "../../editor/ui/darkPaper";
+import { DARK_INK, DARK_PAPER, onDarkPaper, onRowsOwnPaper, ROWS_OWN_INK, ROWS_OWN_PAPER } from "../../editor/ui/darkPaper";
 import { filterRows, pictureKey, type PdfPicture, type RawPicture } from "../engine/pictures";
 import type { DisplayList } from "../engine/types";
 import { pageLabels, plainLabels } from "./labels";
@@ -166,7 +166,7 @@ export interface RenderOptions {
    *  in the edition's ground before its page is drawn, and the ink is
    *  the edition's silver; colours of a run's own are shown as they read
    *  on that paper. A colour printing — never with `x1a`. */
-  paper?: "midnight";
+  paper?: "midnight" | "rows-own";
   /** A file to carry inside (the document this was made from). Not for a
    *  booklet. */
   attach?: PdfAttachment;
@@ -196,12 +196,12 @@ export async function renderPdf(
   // A dark paper edition (never with x1a, which is black ink alone):
   // its ground, its ink, and its way of showing a colour of a run's own.
   const edition = opts.paper && !opts.x1a ? opts.paper : undefined;
-  const ground = edition === "midnight" ? DARK_PAPER : null;
-  const ink: number[] | string = edition ? DARK_INK : opts.color === "rgb" ? "#000000" : BLACK;
+  const ground = edition === "midnight" ? DARK_PAPER : edition === "rows-own" ? ROWS_OWN_PAPER : null;
+  const ink: number[] | string = edition ? (edition === "midnight" ? DARK_INK : ROWS_OWN_INK) : opts.color === "rgb" ? "#000000" : BLACK;
   // A colour as this file writes it. In a book's black ink a grey is black
   // alone (white is no ink at all), so its print standard holds.
   const paint = (color: string): number[] | string => {
-    if (edition) return onDarkPaper(color);
+    if (edition) return edition === "midnight" ? onDarkPaper(color) : onRowsOwnPaper(color);
     if (opts.color === "rgb") return color;
     const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
     if (!m || m[1].toLowerCase() !== m[2].toLowerCase() || m[2].toLowerCase() !== m[3].toLowerCase()) return color;

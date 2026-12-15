@@ -301,6 +301,9 @@ export function ExportBookDialog({
               <option value="midnight" disabled={press.x1a}>
                 Midnight edition
               </option>
+              <option value="rows-own" disabled={press.x1a}>
+                Row’s Own edition
+              </option>
             </select>
           </label>
         </div>

@@ -2153,6 +2153,44 @@ body {
 .wf-paper.dark ::selection {
   background: rgba(124, 108, 240, 0.45);
 }
+
+/* Row's Own paper (editor/ui/darkPaper.ts): the same sheet in the house
+   dress — near-black ground, silver ink, teal heart. House patch
+   blend-20261214: the sheet melts into the desk — its ground is the
+   desk's own (transparent), and a held breath of house green implies
+   the outline where the hard edge used to be. */
+.wf-paper.rows-own {
+  color: #e6fffa;
+  color-scheme: dark;
+  background: transparent;
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1px rgba(0, 229, 204, 0.13),
+    0 0 24px rgba(0, 229, 204, 0.15),
+    0 0 72px rgba(0, 229, 204, 0.06);
+}
+.wf-paper.rows-own .wf-rich .tiptap {
+  caret-color: #00e5cc;
+}
+.wf-paper.rows-own .wf-rich .tiptap p.is-editor-empty:first-child::before {
+  color: #7d9b99;
+}
+.wf-paper.rows-own .wf-rich .tiptap blockquote {
+  color: rgba(230, 255, 250, 0.82);
+  border-left-color: rgba(230, 255, 250, 0.22);
+}
+.wf-paper.rows-own .wf-rich .tiptap hr {
+  border-top-color: rgba(230, 255, 250, 0.3);
+}
+.wf-paper.rows-own .wf-rich .tiptap a {
+  color: #7dd3d8;
+}
+.wf-paper.rows-own .wf-rich .tiptap code {
+  background: rgba(230, 255, 250, 0.1);
+}
+.wf-paper.rows-own ::selection {
+  background: rgba(0, 229, 204, 0.28);
+}
 .wf-desk-paper.active {
   color: var(--wf-accent);
 }
@@ -5873,6 +5911,14 @@ textarea.wf-el-shape-text {
 .wf-paper-dark .wf-ruler-tab {
   color: #dcdce2;
 }
+.wf-paper-rows-own .wf-ruler-paper {
+  background: #122024;
+  color: #7d9b99;
+  border-color: rgba(0, 229, 204, 0.18);
+}
+.wf-paper-rows-own .wf-ruler-tab {
+  color: #e6fffa;
+}
 
 /* One chapter on its own (editor/ChapterFocus.ts): the rest is hidden, and
    a bar over the page says which chapter, with the ones either side. */
@@ -6119,6 +6165,122 @@ textarea.wf-el-shape-text {
   border-color: #8f82f5;
   background: #26262c;
   color: #dcdce2;
+}
+
+/* Row's Own paper (editor/ui/darkPaper.ts): the dark paper's sibling in
+   the house dress — same layout, the Row's ground and ink. What carries
+   a light ground of its own keeps dark ink on it, as on dark paper.
+   House patch blend-20261214: the sheet melts into the desk — the
+   ground is transparent, so the page IS the desk's colour in every
+   theme, and a soft teal glow implies the outline of the writing
+   space where the hard edge used to be. (Dark paper keeps its hard
+   edge, exactly as shipped; this blend is Row's Own's own custom.) */
+.wf-paper-rows-own .wf-page,
+.wf-paper-rows-own .wf-docnotes {
+  color: #e6fffa;
+  color-scheme: dark;
+  background: transparent;
+  border-color: transparent;
+  box-shadow:
+    0 0 0 1px rgba(0, 229, 204, 0.13),
+    0 0 24px rgba(0, 229, 204, 0.15),
+    0 0 72px rgba(0, 229, 204, 0.06);
+}
+.wf-paper-rows-own .wf-doc-content .ProseMirror {
+  caret-color: #00e5cc;
+}
+.wf-paper-rows-own .wf-doc-content .ProseMirror::selection,
+.wf-paper-rows-own .wf-doc-content .ProseMirror *::selection {
+  background: rgba(0, 229, 204, 0.28);
+}
+.wf-paper-rows-own .wf-page .wf-rich .tiptap p.is-editor-empty:first-child::before {
+  color: #7d9b99;
+}
+.wf-paper-rows-own .wf-page [data-hl],
+.wf-paper-rows-own .wf-page [data-shade],
+.wf-paper-rows-own .wf-page td[data-bg] {
+  color: #202026;
+}
+/* (A line the writer gave a colour of its own keeps it.) */
+.wf-paper-rows-own .ProseMirror .wf-table-wrap td:not([style*="border"]) {
+  border-color: rgba(230, 255, 250, 0.6) !important;
+}
+.wf-paper-rows-own .wf-page .ProseMirror hr {
+  border-color: rgba(230, 255, 250, 0.45);
+}
+.wf-paper-rows-own .wf-page .ProseMirror a {
+  color: #7dd3d8;
+}
+.wf-paper-rows-own .wf-page-gap {
+  /* blend-20261214: the band is desk too — transparent, so the ground
+     behind the sheet shows through the band as it does through the
+     page, in both themes. */
+  background: transparent;
+}
+/* What page view writes on the sheet: the first page's number and the
+   hairline where a block runs over a page. */
+.wf-paper-rows-own .wf-page-num-first {
+  color: rgba(230, 255, 250, 0.4);
+}
+.wf-paper-rows-own .wf-page-guide {
+  border-top-color: rgba(230, 255, 250, 0.26);
+}
+.wf-paper-rows-own .wf-page-guide span {
+  color: rgba(230, 255, 250, 0.42);
+}
+/* Greys that were chosen against white paper. */
+.wf-paper-rows-own .wf-page .ProseMirror [data-element="parenthetical"],
+.wf-paper-rows-own .wf-page .wf-img-caption {
+  color: #7d9b99;
+}
+.wf-paper-rows-own .wf-page td[data-bg] .wf-img-caption {
+  color: #595959;
+}
+/* A reviewer's colour, lighter (the ones the list of changes uses). */
+.wf-paper-rows-own .ProseMirror [data-rev] {
+  --wf-rev: #e0705f;
+}
+.wf-paper-rows-own .ProseMirror [data-rev][data-c="1"] {
+  --wf-rev: #4fb783;
+}
+.wf-paper-rows-own .ProseMirror [data-rev][data-c="2"] {
+  --wf-rev: #5d9be0;
+}
+.wf-paper-rows-own .ProseMirror [data-rev][data-c="3"] {
+  --wf-rev: #b97ad8;
+}
+.wf-paper-rows-own .ProseMirror [data-rev][data-c="4"] {
+  --wf-rev: #d6a04a;
+}
+.wf-paper-rows-own .ProseMirror [data-rev][data-c="5"] {
+  --wf-rev: #45b3bd;
+}
+/* The list of notes under the last page. */
+.wf-paper-rows-own .wf-docnotes h4 {
+  color: #a8c8c4;
+}
+.wf-paper-rows-own .wf-docnotes-hint {
+  color: #7d9b99;
+}
+.wf-paper-rows-own .wf-docnotes button.wf-docnotes-num {
+  color: #00e5cc;
+}
+.wf-paper-rows-own .wf-docnotes button.wf-docnotes-num:hover,
+.wf-paper-rows-own .wf-docnotes button.wf-docnotes-num:focus-visible {
+  background: rgba(230, 255, 250, 0.09);
+}
+.wf-paper-rows-own .wf-docnotes button.wf-docnotes-text:hover,
+.wf-paper-rows-own .wf-docnotes button.wf-docnotes-text:focus-visible {
+  border-color: rgba(230, 255, 250, 0.22);
+  background: rgba(230, 255, 250, 0.04);
+}
+.wf-paper-rows-own .wf-docnotes li.removed .wf-docnotes-text {
+  color: #d49090;
+}
+.wf-paper-rows-own .wf-docnotes .wf-docnotes-field .ProseMirror {
+  border-color: rgba(0, 229, 204, 0.55);
+  background: #122024;
+  color: #e6fffa;
 }
 
 /* The page count in the toolbar, where it opens Go to: as quiet as the
@@ -10757,6 +10919,15 @@ body {
 .wf-paper-dark .wf-rh:hover {
   outline-color: rgba(255, 255, 255, 0.3);
 }
+.wf-paper-rows-own .wf-rh-hint {
+  color: rgba(230, 255, 250, 0.5);
+}
+.wf-paper-rows-own .wf-rh {
+  color: #e6fffa;
+}
+.wf-paper-rows-own .wf-rh:hover {
+  outline-color: rgba(230, 255, 250, 0.3);
+}
 .wf-chapter-only .wf-rh {
   display: none;
 }
@@ -14616,6 +14787,16 @@ body {
 .wf-paper-dark :where(.ProseMirror) p[data-element="caption"][data-shade],
 .wf-paper-dark :where(.ProseMirror td[data-bg]) p[data-element="subtitle"],
 .wf-paper-dark :where(.ProseMirror td[data-bg]) p[data-element="caption"] {
+  color: #595959;
+}
+.wf-paper-rows-own :where(.ProseMirror) p[data-element="subtitle"],
+.wf-paper-rows-own :where(.ProseMirror) p[data-element="caption"] {
+  color: #7d9b99;
+}
+.wf-paper-rows-own :where(.ProseMirror) p[data-element="subtitle"][data-shade],
+.wf-paper-rows-own :where(.ProseMirror) p[data-element="caption"][data-shade],
+.wf-paper-rows-own :where(.ProseMirror td[data-bg]) p[data-element="subtitle"],
+.wf-paper-rows-own :where(.ProseMirror td[data-bg]) p[data-element="caption"] {
   color: #595959;
 }
 .wf-fmt-none :where(.ProseMirror) p[data-element="nospace"],
@@ -18581,6 +18762,303 @@ body {
 
 .wf-bp-edition-midnight .wf-bp-sheet {
   fill: #1d1d22;
+}
+
+/* The paper choice in the preview bars and the export dialog. */
+.wf-bp-paper-choice {
+  max-width: 132px;
+}
+
+.wf-export-paper {
+  margin-left: auto;
+}
+
+/* ================================================================
+   "Row's Own" — a selectable app theme. The client wears it only
+   when the theme is chosen in Settings (lib/theme.ts sets
+   data-theme="rows-own" on the root element). Every rule below is
+   scoped to that attribute, so the stock dark theme — the
+   attribute's absence — renders exactly as shipped.
+   Token remaps ride the :root seam the stock stylesheet leaves for a
+   theme swap; the remaining rules keep their natural specificity
+   (the :where() scope adds none) and win by source order.
+   Deliberately NOT themed (semantic / user-data surfaces): the
+   document paper (.wf-page / .wf-paper stays paper-coloured, and the
+   dark-paper writing-surface choice with its JS-generated CSS is
+   untouched), PDF viewer internals, user/server-supplied colours
+   (group accents, avatar palette, per-user accent pickers,
+   board/document content colours, built-in document styles), and the
+   semantic palettes (syntax highlighting, callouts, plan lanes
+   --wf-plan-a..h, revision colours --wf-rev, find-hit yellows,
+   danger reds).
+   ================================================================ */
+:root[data-theme="rows-own"] {
+  --wf-bg: #05090b;
+  --wf-bg-raised: #0b1216;
+  --wf-bg-hover: #122024;
+  --wf-border: #1d2f33;
+  --wf-text: #e6fffa;
+  --wf-text-dim: #7dd3d8;
+  --wf-accent: #00e5cc;
+  --wf-shape-stroke: #7dd3d8;
+  --wf-shape-fill: rgba(0, 229, 204, 0.14);
+  --wf-scrim: rgba(3, 10, 12, 0.55);
+  --wf-glass-border: rgba(0, 229, 204, 0.18);
+}
+
+/* Text selection outside the paper surfaces (the paper keeps its own
+   scoped ::selection rules, which outrank this by specificity). */
+:where(html[data-theme="rows-own"]) ::selection {
+  background: rgba(0, 229, 204, 0.28);
+}
+
+/* The stock editor selection was hard-coded stock purple. */
+:where(html[data-theme="rows-own"]) .wf-doc-content .ProseMirror::selection,
+:where(html[data-theme="rows-own"]) .wf-doc-content .ProseMirror *::selection {
+  background: rgba(0, 229, 204, 0.28);
+}
+
+/* Primary actions: the login gradient. Stock pairs its purple accent
+   with white text; #00e5cc with white is ~1.7:1, so primary surfaces
+   take the dark ink the login uses. */
+:where(html[data-theme="rows-own"]) button.wf-primary {
+  background: linear-gradient(180deg, #00d9c0, #00b3a4);
+  border-color: #00e5cc;
+  color: #03211d;
+  font-weight: 600;
+}
+
+:where(html[data-theme="rows-own"]) button.wf-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2ee6cf, #00c2ae);
+  border-color: #2ee6cf;
+}
+
+/* Accent-filled pills/badges carried hard-coded white text. */
+:where(html[data-theme="rows-own"]) .wf-btn-badge {
+  color: #03211d;
+}
+
+:where(html[data-theme="rows-own"]) .wf-unread-pill {
+  color: #03211d;
+}
+
+/* The desk around the paper: near-black to match the app ground. The
+   paper itself keeps its own colour, exactly as designed. */
+:where(html[data-theme="rows-own"]) .wf-doc-scroll {
+  background: #05090b;
+}
+
+/* Book-preview overlay ground (its pages stay paper-coloured). */
+:where(html[data-theme="rows-own"]) .wf-bp-overlay {
+  background: #05090b;
+}
+
+/* Stock-purple tint sweep: the stock stylesheet also hard-codes its
+   accent as low-alpha purple washes (active/selected states, mention
+   pills, highlights). Each is re-based on the Row-core accent at the
+   same alpha, selector for selector. The paper surfaces keep their
+   own purple selections — those are the paper's, by design. The two
+   stock keyframe animations cannot be scoped by attribute, so Row's
+   Own runs renamed copies, switched in by animation-name only; the
+   stock animations are untouched for the stock theme. */
+:where(html[data-theme="rows-own"]) .wf-feedback-hl {
+  background: rgba(0, 229, 204, 0.16);
+}
+
+:where(html[data-theme="rows-own"]) .wf-doc-thread.flash {
+  animation-name: wf-thread-flash-row;
+}
+
+@keyframes wf-thread-flash-row {
+  0%,
+  35% {
+    border-color: var(--wf-accent);
+    box-shadow: 0 0 0 3px rgba(0, 229, 204, 0.35);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
+:where(html[data-theme="rows-own"]) .wf-doc-selection-compose {
+  background: rgba(0, 229, 204, 0.08);
+}
+
+:where(html[data-theme="rows-own"]) .wf-marquee {
+  background: rgba(0, 229, 204, 0.12);
+}
+
+:where(html[data-theme="rows-own"]) .wf-mention,
+:where(html[data-theme="rows-own"]) .wf-channel-ref {
+  background: rgba(0, 229, 204, 0.18);
+}
+
+:where(html[data-theme="rows-own"]) .wf-doc-content .ProseMirror [data-page-break]::after,
+:where(html[data-theme="rows-own"]) .wf-rich .ProseMirror [data-page-break]::after,
+:where(html[data-theme="rows-own"]) .wf-doc-content .ProseMirror [data-break]::after,
+:where(html[data-theme="rows-own"]) .wf-rich .ProseMirror [data-break]::after {
+  border-top: 1px dashed rgba(0, 229, 204, 0.55);
+  color: rgba(0, 229, 204, 0.8);
+}
+
+:where(html[data-theme="rows-own"]) .wf-inspector-tabs button.active {
+  background: rgba(0, 229, 204, 0.16);
+}
+
+:where(html[data-theme="rows-own"]) .wf-inspector-seg button.active {
+  background: rgba(0, 229, 204, 0.18);
+}
+
+:where(html[data-theme="rows-own"]) .wf-cover-ed-views button.active {
+  background: rgba(0, 229, 204, 0.2);
+}
+
+:where(html[data-theme="rows-own"]) .wf-cover-ed-seg button.active {
+  background: rgba(0, 229, 204, 0.22);
+}
+
+:where(html[data-theme="rows-own"]) .ProseMirror .wf-table-wrap td.selectedCell::after {
+  background: rgba(0, 229, 204, 0.2);
+}
+
+:where(html[data-theme="rows-own"]) .wf-table-grid button.on {
+  background: rgba(0, 229, 204, 0.28);
+}
+
+:where(html[data-theme="rows-own"]) .wf-inspector section.wf-inspector-asked {
+  animation-name: wf-inspector-asked-row;
+}
+
+@keyframes wf-inspector-asked-row {
+  0%,
+  35% {
+    box-shadow: 0 0 0 6px rgba(0, 229, 204, 0.22);
+    background: rgba(0, 229, 204, 0.1);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgba(0, 229, 204, 0);
+    background: transparent;
+  }
+}
+
+/* The same white-on-accent fix, swept across every rule that fills
+   with var(--wf-accent) and sets white text: with the teal accent
+   that pairing is ~1.7:1, so all of them take the dark ink. (Badges
+   and pills are handled above; the PDF toolbar active button already
+   pairs its accent fill with a dark colour of its own.) */
+:where(html[data-theme="rows-own"]) .wf-jump-latest,
+:where(html[data-theme="rows-own"]) button.wf-piece-vote.active,
+:where(html[data-theme="rows-own"]) .wf-el-spawn,
+:where(html[data-theme="rows-own"]) .wf-board-bg-fits button.active,
+:where(html[data-theme="rows-own"]) .wf-doc-badge,
+:where(html[data-theme="rows-own"]) .wf-doc-version-badge,
+:where(html[data-theme="rows-own"]) .wf-chat-menu-btn,
+:where(html[data-theme="rows-own"]) .wf-board-page .wf-page-presence,
+:where(html[data-theme="rows-own"]) .wf-fontlist-kinds button.active,
+:where(html[data-theme="rows-own"]) .wf-review-modes button.active,
+:where(html[data-theme="rows-own"]) .wf-ribbon .wf-ribbon-suggesting,
+:where(html[data-theme="rows-own"]) .wf-panel-tabs button span,
+:where(html[data-theme="rows-own"]) .wf-doc-card.selected .wf-doc-card-check,
+:where(html[data-theme="rows-own"]) .wf-mention.me,
+:where(html[data-theme="rows-own"]) .wf-channel-ref:hover {
+  color: #03211d;
+}/* ================================================================
+   Row's Own on every editor surface. The theme block above dressed
+   the app's frame; these are the editor surfaces it left in stock
+   dress — the book preview's stage
+   and dock, the desk's page gap under the light and dark papers, the
+   Desk/Pieces selection, the ruler's chrome, the PDF viewer's
+   selection, and the cover editor's stage. Every rule is scoped to
+   data-theme="rows-own", so the stock dark theme — the attribute's
+   absence — renders exactly as shipped. The papers themselves are
+   untouched: .wf-paper-dark and .wf-paper-rows-own keep their own
+   blocks, and what a page says keeps its colours.
+   ================================================================ */
+
+/* Firefox's scrollbars wear the theme too (the WebKit ones already
+   ride the theme's tokens). */
+:root[data-theme="rows-own"] {
+  scrollbar-color: #1d2f33 #05090b;
+}
+
+/* The book preview's stage: the Row's near-black, with the stock
+   stage's pale wash turned to the house teal. */
+:where(html[data-theme="rows-own"]) .wf-bp-stage {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(0, 229, 204, 0.05), transparent 70%),
+    #05090b;
+}
+
+:where(html[data-theme="rows-own"]) .wf-bp-dock-stage {
+  background: #05090b;
+}
+
+/* The gap between a document's pages, under the papers the theme
+   patch and the paper patch did not reach: Light paper, and Dark
+   paper (whose own #131317 rule outranks a :where() scope, so it is
+   met on its own selector). Row's Own paper keeps its #05090b from
+   the paper patch — the same value, its own rule. */
+:where(html[data-theme="rows-own"]) .wf-page-gap {
+  background: #05090b;
+}
+
+html[data-theme="rows-own"] .wf-paper-dark .wf-page-gap {
+  background: #05090b;
+}
+
+/* A selection on the Desk and in Pieces is chrome, not page colour:
+   the stock purple gives way to the house teal, as the document
+   editor's selection already does. (Row's Own paper's sheet already
+   carries the teal at .28 in the paper patch.) */
+:where(html[data-theme="rows-own"]) .wf-paper ::selection {
+  background: rgba(0, 229, 204, 0.28);
+}
+
+:where(html[data-theme="rows-own"]) .wf-paper.dark ::selection {
+  background: rgba(0, 229, 204, 0.45);
+}
+
+/* The ruler's chrome under the Row's Own theme, for the Light and
+   Dark papers (Row's Own paper's ruler is the paper patch's). The
+   edge's hover wash turns teal; the indents take a deep teal that
+   reads on light paper, and the theme's accent on dark. */
+:where(html[data-theme="rows-own"]) .wf-ruler-edge:hover,
+:where(html[data-theme="rows-own"]) .wf-ruler-edge:focus-visible {
+  background: rgba(0, 229, 204, 0.25);
+}
+
+:where(html[data-theme="rows-own"]) .wf-ruler-indent {
+  color: #0b7a6d;
+}
+
+:where(html[data-theme="rows-own"]) .wf-paper-dark .wf-ruler-indent {
+  color: var(--wf-accent);
+}
+
+/* The PDF viewer's text selection, and the cover editor's stage. */
+:where(html[data-theme="rows-own"]) .wf-pdf-text ::selection {
+  background: rgba(0, 229, 204, 0.28);
+}
+
+:where(html[data-theme="rows-own"]) .wf-cover-ed-stage {
+  background: #05090b;
+}
+
+/* ================================================================
+   The book's paper editions
+   (book/preview/midnight.ts). An edition is the book's, not the app
+   theme's — these rules key on the edition class PageSvg puts on the
+   page, never on data-theme, and the cream/white print stock above is
+   untouched: Light is exactly as it was. A dark edition's sheet is
+   its ground and its words its ink (currentColor, as the stock page
+   has it); a colour a run was given is remapped in PageSvg itself.
+   ================================================================ */
+.wf-bp-page.wf-bp-edition-rows-own {
+  color: #e6fffa;
+}
+
+.wf-bp-edition-rows-own .wf-bp-sheet {
+  fill: #0b1216;
 }
 
 /* The paper choice in the preview bars and the export dialog. */

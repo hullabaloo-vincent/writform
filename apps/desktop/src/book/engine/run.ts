@@ -69,7 +69,7 @@ export interface PressOptions {
    *  is a colour printing. Absent: light paper, as books have always
    *  been. The edition never reaches the layout: the pages are set
    *  exactly as they are without it. */
-  paper?: "midnight";
+  paper?: "midnight" | "rows-own";
 }
 
 export { BLEED_PT } from "./types";
