@@ -4,7 +4,7 @@ import type * as Y from "yjs";
 import { bodyLook, type DocSettings } from "../../apps/documents/docSettings";
 import type { FontInfo } from "../../fonts/css";
 import type { FormatContext } from "../format/effective";
-import { onDarkPaper, useDarkPaper } from "../ui/darkPaper";
+import { onDarkPaper, onRowsOwnPaper, useDarkPaper } from "../ui/darkPaper";
 import { stylesCss } from "./css";
 import { onDocStylesChange, readDocStyles, writeDocStyle } from "./docStyles";
 import { resolveStyles, type ResolvedStyles, type StyleEntry, type StyleOverrides } from "./sheet";
@@ -48,9 +48,11 @@ export function useDocStyles(doc: Y.Doc, settings: DocSettings, level: number, f
 
   // useId's punctuation doesn't belong in an attribute selector.
   const scope = useId().replace(/[^a-zA-Z0-9]/g, "");
-  // (On dark paper a style's own colour is lightened where it must be.)
-  const dark = useDarkPaper((s) => s.dark);
-  const css = useMemo(() => stylesCss(`[data-wfs="${scope}"]`, styles, fonts, dark ? onDarkPaper : undefined), [scope, styles, fonts, dark]);
+  // (On a dark-family paper a style's own colour is lightened where it
+  // must be, against that paper's ground and ink.)
+  const paper = useDarkPaper((s) => s.paper);
+  const remap = paper === "dark" ? onDarkPaper : paper === "rows-own" ? onRowsOwnPaper : undefined;
+  const css = useMemo(() => stylesCss(`[data-wfs="${scope}"]`, styles, fonts, remap), [scope, styles, fonts, remap]);
   const save = useCallback((id: string, entry: StyleEntry | null) => writeDocStyle(doc, id, entry), [doc]);
 
   return { overrides, styles, format, formatRef, scope, css, save };

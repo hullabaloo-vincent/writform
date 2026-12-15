@@ -257,7 +257,7 @@ function LocalEditorInner({
   const [goToOpen, setGoToOpen] = useState(false);
   // Whether formatting marks are shown (the switch is further down).
   const marksOnRef = useRef(localStorage.getItem("wf-doc-marks") === "on");
-  const darkPaper = useDarkPaper((st) => st.dark);
+  const paperChoice = useDarkPaper((st) => st.paper);
   // Where a picture added to the text goes, made ready first (a kind every
   // export can carry, no heavier than this device keeps).
   const pictureUpload = useMemo(() => preparedUploader(uploadToDevice(meta.id), DEVICE_PICTURE_BYTES), [meta.id]);
@@ -646,7 +646,7 @@ function LocalEditorInner({
           );
           return map ? { pages: map.pages, starts: map.starts } : null;
         };
-  const paperCss = useDarkPaperCss(editor, darkPaper);
+  const paperCss = useDarkPaperCss(editor, paperChoice);
   const commandCtx: CommandCtx = {
     format: meta.format,
     rich: meta.format === "none" ? docStyles.format : null,
@@ -1059,7 +1059,7 @@ function LocalEditorInner({
       )}
 
       <div className="wf-doc-body" {...panelSwipe}>
-        <div className={`wf-doc-scroll${darkPaper ? " wf-paper-dark" : ""}${chapterShown ? " wf-chapter-only" : ""}`} ref={scrollRef} lang={lang}>
+        <div className={`wf-doc-scroll${paperChoice === "dark" ? " wf-paper-dark" : paperChoice === "rows-own" ? " wf-paper-rows-own" : ""}${chapterShown ? " wf-chapter-only" : ""}`} ref={scrollRef} lang={lang}>
           <div className="wf-doc-top">
             {editor && chapterShown && <ChapterBar editor={editor} focus={chapterShown} noun={meta.format === "manuscript" ? "chapter" : "section"} />}
             {editor && meta.format === "none" && rulerOn && !rulerPhone && (

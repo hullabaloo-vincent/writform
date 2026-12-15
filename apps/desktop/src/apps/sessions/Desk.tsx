@@ -84,6 +84,7 @@ export function WritingDesk({ prompt, clock }: { prompt: SessionPrompt; clock?: 
   // The same paper as the document editor's (Dark paper, on this device).
   const dark = useDarkPaper((s) => s.dark);
   const setDark = useDarkPaper((s) => s.set);
+  const paperChoice = useDarkPaper((s) => s.paper);
   const [showPrompt, setShowPrompt] = useState(true);
 
   const endsAt = useRef(prompt.ends_at);
@@ -208,7 +209,7 @@ export function WritingDesk({ prompt, clock }: { prompt: SessionPrompt; clock?: 
           </div>
         )}
         {first.restored && save !== "saved" && <p className="wf-desk-note">Words from this device that had not been saved were put back.</p>}
-        <div className={`wf-paper wf-rich-wrap${dark ? " dark" : ""}`}>
+        <div className={`wf-paper wf-rich-wrap${paperChoice === "rows-own" ? " rows-own" : dark ? " dark" : ""}`}>
           <EditorContent className="wf-rich editable" editor={editor} />
         </div>
         {others && <p className="wf-desk-others">{others}</p>}
