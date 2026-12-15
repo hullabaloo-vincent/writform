@@ -7,7 +7,11 @@
  *    other pictures;
  *  - a server document's card, and the pictures its settings name, are
  *    sent to the server when they change (once on opening too, which also
- *    tells the server about books made before cards existed).
+ *    tells the server about books made before cards existed). The card
+ *    goes before the front is drawn, so it never waits on the drawing,
+ *    and a card still unsent when the editor closes is sent as the
+ *    editor goes: a short visit, or an edit made on the way out, must
+ *    not leave the server's card behind.
  *
  * A document on this device needs no sending: its list entry is written
  * with the card as it is saved (local.ts).
@@ -104,8 +108,8 @@ export function useDocCard({ doc, format, canWrite, upload, send, draw, quiet = 
       }
       busy = true;
       try {
-        await drawThumb();
-        if (!stopped) await sendCard();
+        await sendCard();
+        if (!stopped) await drawThumb();
       } finally {
         busy = false;
       }
@@ -130,6 +134,11 @@ export function useDocCard({ doc, format, canWrite, upload, send, draw, quiet = 
       if (timer) clearTimeout(timer);
       book.unobserve(schedule);
       settings.unobserve(schedule);
+      // The quiet timer dies with the editor; a card it was holding must
+      // not die with it. Send what is still unsent, as the card stands
+      // now (sendCard sends nothing when the last send already carried
+      // it, and a send already under way is not repeated).
+      void sendCard();
     };
   }, [doc, format, canWrite, quiet]);
 }
