@@ -18568,3 +18568,26 @@ body {
     height: 32px;
   }
 }
+
+/* The book's paper editions (book/preview/midnight.ts). An edition is
+   the book's, not the app theme's — these rules key on the edition
+   class PageSvg puts on the page. The cream/white print stock above
+   is untouched: Light is exactly as it was. A dark edition's sheet is
+   its ground and its words its ink (currentColor, as the stock page
+   has it); a colour a run was given is remapped in PageSvg itself. */
+.wf-bp-page.wf-bp-edition-midnight {
+  color: #dcdce2;
+}
+
+.wf-bp-edition-midnight .wf-bp-sheet {
+  fill: #1d1d22;
+}
+
+/* The paper choice in the preview bars and the export dialog. */
+.wf-bp-paper-choice {
+  max-width: 132px;
+}
+
+.wf-export-paper {
+  margin-left: auto;
+}

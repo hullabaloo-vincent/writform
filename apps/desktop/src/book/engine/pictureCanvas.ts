@@ -24,7 +24,8 @@ export const canvasTools: PictureTools = {
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("no canvas");
       if (white) {
-        ctx.fillStyle = "#fff";
+        // White, or the ground it was given (a dark paper edition's).
+        ctx.fillStyle = typeof white === "string" ? white : "#fff";
         ctx.fillRect(0, 0, w, h);
       }
       ctx.imageSmoothingEnabled = true;

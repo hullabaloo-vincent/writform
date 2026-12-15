@@ -549,8 +549,10 @@ export function viewDrawMatrix(orientation: number, w: number, h: number, view?:
 export interface PictureTools {
   /** Read a picture file and draw it `w` by `h` pixels, its stored pixels
    *  turned as `orientation` says, on white where asked (else on nothing).
+   *  A colour in place of `white` is that ground instead — a dark paper
+   *  edition flattens its pictures on its own ground, not on white.
    *  With a `view`, only the part it keeps, turned (`viewDrawMatrix`). */
-  draw(bytes: Uint8Array, type: PictureType, w: number, h: number, orientation: number, white: boolean, view?: PictureView | null): Promise<Surface>;
+  draw(bytes: Uint8Array, type: PictureType, w: number, h: number, orientation: number, white: boolean | string, view?: PictureView | null): Promise<Surface>;
 }
 
 /** The file itself, as the writer takes it. (`profile: false`: without the
@@ -580,7 +582,7 @@ export async function makePicture(
   info: PictureInfo,
   placed: { w: number; h: number },
   quality: PictureQuality,
-  opts: { flatten?: boolean; maxPixels?: number; gray?: boolean; view?: PictureView | null },
+  opts: { flatten?: boolean; flattenGround?: string; maxPixels?: number; gray?: boolean; view?: PictureView | null },
   tools: PictureTools,
 ): Promise<PdfPicture> {
   // Shown cropped or turned: only the part kept is made, turned, and judged
@@ -599,7 +601,9 @@ export async function makePicture(
     }
   }
   const photo = info.type === "jpeg";
-  const surface = await tools.draw(sayUpright(bytes, info), info.type, w, h, info.orientation, photo || !!opts.flatten, view);
+  // Flattened on the edition's ground where one is named (a dark paper
+  // edition), else on white where a press asks, as before.
+  const surface = await tools.draw(sayUpright(bytes, info), info.type, w, h, info.orientation, opts.flattenGround ?? (photo || !!opts.flatten), view);
   try {
     if (photo) {
       const made: RawPicture = { kind: "jpeg", bytes: await surface.jpeg(plan.jpeg), w, h };
