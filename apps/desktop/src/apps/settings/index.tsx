@@ -1,4 +1,5 @@
 import { useDarkPaper } from "../../editor/ui/darkPaper";
+import { useAppTheme, type AppTheme } from "../../lib/theme";
 import type { Kinds } from "../../editor/autocorrect/engine";
 import { useAutoCorrect } from "../../editor/autocorrect/store";
 import {
@@ -301,6 +302,7 @@ function OfflineProfileTab({ onError }: { onError: (e: string | null) => void })
           </button>
         )}
       </div>
+      <AppearanceSection />
     </section>
   );
 }
@@ -592,6 +594,7 @@ function ProfileTab({ onError }: { onError: (e: string | null) => void }) {
       )}
       </>
       )}
+      <AppearanceSection />
     </section>
   );
 }
@@ -857,6 +860,38 @@ function VoiceTab({ onError }: { onError: (e: string | null) => void }) {
   );
 }
 
+
+/** Appearance: the app theme and the writing paper, as dropdown
+ *  pickers. The paper choice lives here now (it was a checkbox on the
+ *  Writing tab); the store behind it is the same one the editor reads. */
+function AppearanceSection() {
+  const theme = useAppTheme();
+  const paper = useDarkPaper();
+  return (
+    <>
+      <h3>Appearance</h3>
+      <label className="wf-settings-field">
+        Theme
+        <select value={theme.theme} onChange={(e) => theme.set(e.target.value as AppTheme)}>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <label className="wf-settings-field">
+        Writing paper
+        <select value={paper.dark ? "dark" : "light"} onChange={(e) => paper.set(e.target.value === "dark")}>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <p className="wf-session-meta">
+        The page you write on. Dark shows the page dark with light text; colored text is made
+        lighter where it could not be read. This is for the screen only: print, PDF and Word
+        files are unchanged. On this device only.
+      </p>
+    </>
+  );
+}
+
 /** Per-device writing preferences. */
 // (Fetched when asked for: the checker is not part of opening Settings.)
 const MyRulesDialog = lazy(() => import("../../proof/ui/MyRulesDialog"));
@@ -879,7 +914,6 @@ function WritingTab() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [correctionsOpen, setCorrectionsOpen] = useState(false);
   const correct = useAutoCorrect();
-  const paper = useDarkPaper();
   const menu = useSelectionMenu();
   return (
     <section>
@@ -937,14 +971,6 @@ function WritingTab() {
         PDF. Turn it off for the simpler view, which only moves whole paragraphs to the next page
         and is an approximation. Takes effect the next time a document is opened. On this device
         only.
-      </p>
-      <label className="wf-settings-field wf-field-row">
-        <input type="checkbox" checked={paper.dark} onChange={(e) => paper.set(e.target.checked)} />
-        Dark paper while writing
-      </label>
-      <p className="wf-session-meta">
-        Shows the page dark with light text. Colored text is made lighter where it could not be read. This is for the
-        screen only: print, PDF and Word files are unchanged. On this device only.
       </p>
       <label className="wf-settings-field wf-field-row">
         <input type="checkbox" checked={!menu.off} onChange={(e) => menu.setOff(!e.target.checked)} />

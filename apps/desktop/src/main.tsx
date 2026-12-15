@@ -16,6 +16,7 @@ import { installNotifications } from "./lib/notifications";
 import { installResync, registerApp } from "./platform";
 import { installLifecycle } from "./platform/lifecycle";
 import { loadEnabledPlugins } from "./platform/pluginHost";
+import "./lib/theme";
 import { Root } from "./Root";
 import "./book/fonts/fonts.css";
 import "./styles.css";
