@@ -8,7 +8,7 @@
  */
 
 import type { User } from "../bindings/proto/User";
-import { browserDownload, noteAuthFailure } from "./backend";
+import { browserDownload, noteAuthFailure } from "./backendShared";
 import type {
   ApiResponse,
   Backend,
