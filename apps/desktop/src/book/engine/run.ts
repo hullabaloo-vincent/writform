@@ -255,7 +255,7 @@ export class TypesetSession {
         const key = pictureKey(it);
         const was = placed.get(key);
         const view = viewOfItem(it);
-        placed.set(key, { url: it.ref, w: Math.max(was?.w ?? 0, it.w), h: Math.max(was?.h ?? 0, it.h), ...(view ? { view, key } : {}) });
+        placed.set(key, { url: it.ref, w: Math.max(was?.w ?? 0, it.w), h: Math.max(was?.h ?? 0, it.h), ...(view ? { view, key } : {}), ...(was?.ornament || it.ornament ? { ornament: true } : {}) });
       }
     }
     const feed = pictures ? (refs: string[]) => pictures(refs.map((key) => placed.get(key) ?? { url: key, w: 0, h: 0 })) : undefined;

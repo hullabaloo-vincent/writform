@@ -21,6 +21,9 @@ import { choosePreset, readBook, updateBook } from "../src/book/model/bookMap";
 import { buildModel } from "../src/book/model/buildModel";
 import { darkEdition, editionPalette, useBookPaper } from "../src/book/preview/midnight";
 import { ExportBookDialog } from "../src/book/ui/ExportBookDialog";
+import { PageSvg } from "../src/book/preview/PageSvg";
+import { manuscriptVars } from "../src/apps/documents/shell/hooks";
+import type { DLImage } from "../src/book/engine/types";
 import { backend } from "../src/lib/backend";
 import { manuscript, type N } from "./manuscript";
 import { png } from "./pix";
@@ -230,5 +233,75 @@ await (async () => {
   check("a booklet's dialog offers the paper too", !!document.body.querySelector(".wf-export-paper"));
   await act(async () => root2.unmount());
 })();
+
+// ------------------------- the scene break's picture, on a dark ground
+
+{
+  // The break's picture is marked as what it is in the display list, so
+  // the surfaces that draw it on a dark ground can invert it; in the
+  // preview it is shown inverted on an edition and as it is on Light;
+  // made for a PDF on a dark ground, its colours are turned over itself.
+  const ART = "writform-att://attachment/7";
+  const ydoc2 = new Y.Doc();
+  choosePreset(ydoc2, "classic");
+  updateBook(ydoc2, { "meta.title": "The Harbour & the Garden", "meta.author": "A. N. Author", "design.sceneBreak": "picture", "design.headingMark": "scene", "art.ornament": `600x200 ${ART}` });
+  const picBook = readBook(ydoc2);
+  const picModel = buildModel(manuscript() as never, "manuscript", picBook);
+  const picFamilies = familiesFor("paperback", picModel);
+  const picSession = new TypesetSession();
+  picSession.addFonts(await loadFontFiles(picSession.missingFamilies(picFamilies)));
+  const picReq: LayoutRequest = { kind: "paperback", model: picModel, families: picFamilies, images: [{ url: ART, w: 600, h: 200 }], now: Date.UTC(2026, 9, 13) };
+  const picDl = (await picSession.layout(picReq)).dl;
+  const drawn = picDl.pages.flatMap((pg) => pg.items.filter((it): it is DLImage => it.t === "image"));
+  const scenes = picModel.sections.reduce((n, sec) => n + sec.blocks.filter((b) => b.kind === "scene").length, 0);
+  check("a picture scene break is laid out, under titles as much as between scenes", scenes > 0 && drawn.length >= scenes, `${drawn.length} drawn, ${scenes} scenes`);
+  check("every one is marked as the break's own picture", drawn.every((it) => it.ornament === true));
+
+  const pageIdx = picDl.pages.findIndex((pg) => pg.items.some((it) => it.t === "image"));
+  const renderSvg = async () => {
+    const host = mountPoint();
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(PageSvg, { page: picDl.pages[pageIdx], dl: picDl, width: 600, paper: "cream" })));
+    const svg = host.querySelector("svg");
+    const img = host.querySelector("image");
+    const seen = { edition: svg?.getAttribute("class") ?? "", mark: img?.getAttribute("class") ?? "" };
+    await act(async () => root.unmount());
+    return seen;
+  };
+  // (The inversion itself is the stylesheet's, scoped to the edition
+  // classes; what the component owes is the mark, on the edition's page.)
+  act(() => useBookPaper.getState().set("rows-own"));
+  const darkSeen = await renderSvg();
+  check("on a dark edition the preview marks the break's picture for inversion", darkSeen.edition.includes("wf-bp-edition-rows-own") && darkSeen.mark.includes("wf-bp-ornament"), JSON.stringify(darkSeen));
+  act(() => useBookPaper.getState().set("light"));
+  const lightSeen = await renderSvg();
+  check("on Light the page carries no edition for the rule to key on", !lightSeen.edition.includes("wf-bp-edition") && lightSeen.mark.includes("wf-bp-ornament"), JSON.stringify(lightSeen));
+
+  const { makePicture } = await import("../src/book/engine/pictures");
+  const tools: PictureTools = {
+    async draw(_bytes, _type, w, h) {
+      const px = new Uint8ClampedArray(w * h * 4);
+      for (let pxl = 0; pxl < w * h; pxl += 1) {
+        px[pxl * 4] = pxl % 256;
+        px[pxl * 4 + 1] = (pxl * 7) % 256;
+        px[pxl * 4 + 2] = (pxl * 13) % 256;
+        px[pxl * 4 + 3] = 255;
+      }
+      return { pixels: () => px, jpeg: async (_q?: unknown, given?: Uint8ClampedArray) => new Uint8Array(given ?? px), free() {} };
+    },
+  };
+  const srcPng = png(12, 10, () => [200, 40, 40, 255]);
+  const info = sniff(srcPng)!;
+  const asIs = await makePicture(srcPng, info, { w: 72, h: 60 }, "print", { flattenGround: "#0b1216" }, tools);
+  const turned = await makePicture(srcPng, info, { w: 72, h: 60 }, "print", { flattenGround: "#0b1216", invert: true }, tools);
+  const head = (pic: Awaited<typeof asIs>) => (pic instanceof Uint8Array ? pic : pic.bytes);
+  const ah = head(asIs);
+  check("a picture made for a dark ground keeps its colours", (ah[0] === 137 && ah[1] === 80 && ah[2] === 78) || (ah[0] === 0 && ah[1] === 0 && ah[2] === 0), `${ah[0]},${ah[1]},${ah[2]}`);
+  check("…and inverted, its colours are turned over", head(turned)[0] === 255 && head(turned)[1] === 255 && head(turned)[2] === 255, `${head(turned)[0]},${head(turned)[1]},${head(turned)[2]}`);
+
+  // The manuscript view's word on the matter: the inversion var names
+  // the picture alone; a typed ornament is governed by the page's ink.
+  check("the editor is told to invert the break's picture, and only it", manuscriptVars(picBook)["--wfb-ornament-inv"] === "1" && manuscriptVars(book)["--wfb-ornament-inv"] === "0");
+}
 
 finish();

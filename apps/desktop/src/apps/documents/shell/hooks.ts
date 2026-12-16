@@ -133,6 +133,10 @@ export function manuscriptVars(book: Book): Record<string, string> {
     vars["--wfb-ornament-img"] = `url(${JSON.stringify(normalizeAttachmentSrc(art.src))})`;
     vars["--wfb-ornament-h"] = `${Math.round((d.ornamentSize / d.bodySize) * 100) / 100}em`;
   }
+  // On a dark page the break's picture is drawn inverted (styles.css,
+  // under the dark papers): 1 names the picture; a typed ornament is 0 —
+  // its colour is the page's ink already, and must not be turned over.
+  vars["--wfb-ornament-inv"] = art ? "1" : "0";
   return vars;
 }
 

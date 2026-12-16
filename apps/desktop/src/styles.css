@@ -6728,6 +6728,30 @@ textarea.wf-el-shape-text {
   border-radius: 4px;
 }
 
+/* The scene break on a dark page (the papers of editor/ui/darkPaper.ts,
+   on the desk and in page view alike): the break takes the page's own
+   ink, as every other word on it does — not the chrome's dim grey it
+   wears on light paper — and the book's picture, when the break is a
+   picture, is drawn inverted, its dark lines made light. (The
+   --wfb-ornament-inv var is shell/hooks.ts's: 1 only when the break is
+   the picture, so a typed ornament is never turned over.) */
+.wf-paper.dark .wf-fmt-manuscript .ProseMirror hr,
+.wf-paper-dark .wf-fmt-manuscript .ProseMirror hr {
+  color: #dcdce2;
+}
+
+.wf-paper.rows-own .wf-fmt-manuscript .ProseMirror hr,
+.wf-paper-rows-own .wf-fmt-manuscript .ProseMirror hr {
+  color: #e6fffa;
+}
+
+.wf-paper.dark .wf-fmt-manuscript .ProseMirror hr::after,
+.wf-paper-dark .wf-fmt-manuscript .ProseMirror hr::after,
+.wf-paper.rows-own .wf-fmt-manuscript .ProseMirror hr::after,
+.wf-paper-rows-own .wf-fmt-manuscript .ProseMirror hr::after {
+  filter: invert(var(--wfb-ornament-inv, 0));
+}
+
 /* "Chapter Three" — what the book design will print above the heading. */
 .wf-fmt-manuscript .ProseMirror [data-label]::before,
 .wf-fmt-manuscript .ProseMirror [data-label-warn]::before {
@@ -19055,6 +19079,15 @@ html[data-theme="rows-own"] .wf-paper-dark .wf-page-gap {
    ================================================================ */
 .wf-bp-page.wf-bp-edition-rows-own {
   color: #e6fffa;
+}
+
+/* The scene break's picture on a dark edition (PageSvg marks it with
+   this class): shown inverted, its dark lines made light, as its
+   typed counterpart takes the edition's ink. In the PDF the picture
+   itself is made inverted; here the showing is enough. */
+.wf-bp-edition-midnight .wf-bp-ornament,
+.wf-bp-edition-rows-own .wf-bp-ornament {
+  filter: invert(1);
 }
 
 .wf-bp-edition-rows-own .wf-bp-sheet {

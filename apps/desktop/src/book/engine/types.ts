@@ -133,6 +133,11 @@ export interface DLImage {
   w: number;
   h: number;
   ref: string;
+  /** The scene break's own picture (the book layout sets it, under a
+   *  chapter's title as much as between scenes): a decoration, not a
+   *  photograph — on a dark ground it is drawn inverted, as a typed
+   *  ornament takes the ground's ink there. */
+  ornament?: boolean;
   /** Documents: how round its corners are, a percentage of its shorter
    *  side (50: a circle, or an oval for a picture that isn't square). */
   round?: number;

@@ -66,6 +66,11 @@ function item(it: DLItem, key: number, faces: FaceRef[], page: number, remap?: (
   if (it.t === "rect") return <rect key={key} x={it.x} y={it.y} width={it.w} height={it.h} fill={it.color} />;
   // Links and anchors are for the PDF; the preview only shows the page.
   if (it.t === "link" || it.t === "anchor") return null;
+  // The scene break's picture is marked with a class: on a dark
+  // edition the stylesheet inverts it — dark lines made light — as its
+  // typed counterpart takes the edition's ink. (In the PDF the same
+  // picture is made inverted itself.)
+  const ornClass = it.ornament ? { className: "wf-bp-ornament" } : {};
   const picture = (clip?: string) => {
     if (it.crop || it.rot) {
       // Its kept part, turned, as the PDF has it: the whole picture placed
@@ -73,7 +78,7 @@ function item(it: DLItem, key: number, faces: FaceRef[], page: number, remap?: (
       const v = viewMatrix({ ...(it.crop ? { crop: it.crop } : {}), ...(it.rot ? { rot: it.rot } : {}) }, it.w, it.h);
       return (
         <g key={key} {...(clip ? { clipPath: `url(#${clip})` } : {})}>
-          <svg x={it.x} y={it.y} width={it.w} height={it.h} viewBox={`0 0 ${it.w} ${it.h}`} overflow="hidden">
+          <svg x={it.x} y={it.y} width={it.w} height={it.h} viewBox={`0 0 ${it.w} ${it.h}`} overflow="hidden" {...ornClass}>
             <g transform={`matrix(${v.m.join(" ")})`}>
               <image href={normalizeAttachmentSrc(it.ref)} x={v.x} y={v.y} width={v.fw} height={v.fh} preserveAspectRatio="none" />
             </g>
@@ -91,6 +96,7 @@ function item(it: DLItem, key: number, faces: FaceRef[], page: number, remap?: (
         height={it.h}
         preserveAspectRatio="xMidYMid meet"
         {...(clip ? { clipPath: `url(#${clip})` } : {})}
+        {...ornClass}
       />
     );
   };

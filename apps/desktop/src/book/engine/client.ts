@@ -182,14 +182,14 @@ const sizeOf = (p: PdfPicture) => (p instanceof Uint8Array ? p.length : p.bytes.
 function pictureSource(quality: PictureQuality, flatten: boolean, failed: Set<string>, gray = false, ground?: string): PictureSource {
   const maxPixels = canvasPixels();
   const one = async (want: PictureWant): Promise<PdfPicture | null> => {
-    const key = `${quality}|${flatten ? 1 : 0}${gray ? "g" : ""}${ground ? `@${ground}` : ""}|${quality === "original" ? "" : `${Math.round(want.w)}x${Math.round(want.h)}`}|${viewKey(want.url, want.view)}`;
+    const key = `${quality}|${flatten ? 1 : 0}${gray ? "g" : ""}${want.ornament && ground ? "i" : ""}${ground ? `@${ground}` : ""}|${quality === "original" ? "" : `${Math.round(want.w)}x${Math.round(want.h)}`}|${viewKey(want.url, want.view)}`;
     const known = ready.get(key);
     if (known) return known;
     const bytes = await fetchPicture(want.url);
     const info = bytes ? sniff(bytes) : null;
     if (!bytes || !info) return null;
     try {
-      const made = await makePicture(bytes, info, want, quality, { flatten, ...(ground ? { flattenGround: ground } : {}), maxPixels, gray, view: want.view ?? null }, tools);
+      const made = await makePicture(bytes, info, want, quality, { flatten, ...(ground ? { flattenGround: ground } : {}), ...(want.ornament && ground ? { invert: true } : {}), maxPixels, gray, view: want.view ?? null }, tools);
       const size = sizeOf(made);
       if (size <= READY_ONE) {
         ready.set(key, made);

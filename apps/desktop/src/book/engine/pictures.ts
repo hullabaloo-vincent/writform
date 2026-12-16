@@ -80,6 +80,10 @@ export interface PictureWant {
    *  picture is answered under `key` (`pictureKey`). */
   view?: PictureView;
   key?: string;
+  /** The scene break's own picture: on a dark ground it is made
+   *  inverted — its colours turned over, its transparency kept — as
+   *  the break's typed ornament takes the ground's ink. */
+  ornament?: boolean;
 }
 
 /** What a picture on a page is known by: its address, and how it is shown
@@ -414,14 +418,14 @@ export function planPicture(
   info: PictureInfo,
   placed: { w: number; h: number },
   quality: PictureQuality,
-  opts: { maxPixels?: number; gray?: boolean } = {},
+  opts: { maxPixels?: number; gray?: boolean; invert?: boolean } = {},
 ): PicturePlan {
   const spec = quality === "original" ? null : QUALITY[quality];
   // Greys only: a JPEG that is greys already is the one file that can go in
   // as it is. Everything else is drawn (and kept pixel for pixel, so never
   // more of them than that allows).
   if (opts.gray && info.plain && info.type === "jpeg" && info.gray) return { act: "keep" };
-  if (info.plain && !spec && !opts.gray) return { act: "keep" };
+  if (info.plain && !spec && !opts.gray && !opts.invert) return { act: "keep" };
   const maxPixels = opts.gray ? Math.min(opts.maxPixels ?? CANVAS_PIXELS, RAW_PIXELS) : (opts.maxPixels ?? CANVAS_PIXELS);
   const ppi = Math.max(placed.w > 0 ? (info.w * 72) / placed.w : 0, placed.h > 0 ? (info.h * 72) / placed.h : 0);
   let scale = spec && ppi > spec.over ? spec.ppi / ppi : 1;
@@ -438,7 +442,7 @@ export function planPicture(
   if (smaller) return { act: "draw", w, h, jpeg, fallback: true, photoOnly: false };
   // Good as it is. A JPEG is left alone. A PNG is looked at: a photograph
   // saved as one is many times the size it need be.
-  if (info.type === "jpeg") return { act: "keep" };
+  if (info.type === "jpeg" && !opts.invert) return { act: "keep" };
   return { act: "draw", w, h, jpeg, fallback: true, photoOnly: true };
 }
 
@@ -582,7 +586,7 @@ export async function makePicture(
   info: PictureInfo,
   placed: { w: number; h: number },
   quality: PictureQuality,
-  opts: { flatten?: boolean; flattenGround?: string; maxPixels?: number; gray?: boolean; view?: PictureView | null },
+  opts: { flatten?: boolean; flattenGround?: string; maxPixels?: number; gray?: boolean; invert?: boolean; view?: PictureView | null },
   tools: PictureTools,
 ): Promise<PdfPicture> {
   // Shown cropped or turned: only the part kept is made, turned, and judged
@@ -602,28 +606,38 @@ export async function makePicture(
   }
   const photo = info.type === "jpeg";
   // Flattened on the edition's ground where one is named (a dark paper
-  // edition), else on white where a press asks, as before.
-  const surface = await tools.draw(sayUpright(bytes, info), info.type, w, h, info.orientation, opts.flattenGround ?? (photo || !!opts.flatten), view);
+  // edition), else on white where a press asks, as before. An inverted
+  // picture is drawn on nothing instead: its own colours are turned
+  // over below, and the page's ground — painted before it, in the file —
+  // shows through what it leaves transparent, as it should.
+  const surface = await tools.draw(sayUpright(bytes, info), info.type, w, h, info.orientation, opts.invert ? false : (opts.flattenGround ?? (photo || !!opts.flatten)), view);
   try {
+    const rgba = surface.pixels();
+    if (opts.invert) {
+      for (let i = 0; i < rgba.length; i += 4) {
+        rgba[i] = 255 - rgba[i];
+        rgba[i + 1] = 255 - rgba[i + 1];
+        rgba[i + 2] = 255 - rgba[i + 2];
+      }
+    }
     if (photo) {
-      const made: RawPicture = { kind: "jpeg", bytes: await surface.jpeg(plan.jpeg), w, h };
-      if (!plan.fallback) return made;
+      const made: RawPicture = { kind: "jpeg", bytes: await surface.jpeg(plan.jpeg, opts.invert ? rgba : undefined), w, h };
+      if (!plan.fallback || opts.invert) return made;
       const file = keptPicture(bytes, info);
       return weight(made) < weight(file) ? made : file;
     }
-    const rgba = surface.pixels();
     // (Looked at only to learn that: a drawing that is fine as it is goes
     // in as its file, and nothing more is made of its pixels.)
-    if (plan.photoOnly && looksDrawn(rgba, w, h)) return bytes;
+    if (plan.photoOnly && !opts.invert && looksDrawn(rgba, w, h)) return bytes;
     const { rgb, alpha, flat } = planes(rgba, w, h);
     if (flat && w * h <= RAW_PIXELS) {
-      return { kind: "rgb", bytes: rgb, w, h, ...(alpha ? { alpha } : {}), ...(plan.fallback ? { file: bytes } : {}) };
+      return { kind: "rgb", bytes: rgb, w, h, ...(alpha ? { alpha } : {}), ...(plan.fallback && !opts.invert ? { file: bytes } : {}) };
     }
     // A photograph (or a drawing too large to keep pixel for pixel). Its
     // colours are encoded as they are, not dimmed by what shows through.
     if (alpha) for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
     const made: RawPicture = { kind: "jpeg", bytes: await surface.jpeg(plan.jpeg, alpha ? rgba : undefined), w, h, ...(alpha ? { alpha } : {}) };
-    return plan.fallback && weight(made) >= bytes.length ? bytes : made;
+    return plan.fallback && !opts.invert && weight(made) >= bytes.length ? bytes : made;
   } finally {
     surface.free();
   }
