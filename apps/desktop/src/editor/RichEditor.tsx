@@ -7,6 +7,8 @@ import {
   AlignRight,
   Asterisk,
   Bold,
+  ChevronDown,
+  ChevronUp,
   Code,
   Heading1,
   Heading2,
@@ -36,6 +38,7 @@ import {
   togglePageBreakBefore,
 } from "./TextFormat";
 import { opensSection } from "./DocElement";
+import { useIsPhone } from "./ui/Flyout";
 import { toggleWordMark } from "./format/wordMark";
 import { quoteStyleFor, SmartPunctuation } from "./SmartPunctuation";
 import { LEVEL1_EXTENSIONS } from "./schema/level1";
@@ -179,6 +182,151 @@ export function Toolbar({
     </button>
   );
 
+  // On a phone the manuscript's strip is a thumb strip, not the desktop
+  // row shrunk: what a writer reaches for mid-sentence (the element, bold,
+  // italic, a scene break, undo) stays on it, and the rest folds under one
+  // toggle — folded unless it was left open (the app's dropdown law). The
+  // pieces are named here so the two arrangements share the very same
+  // buttons; off a phone, or off a manuscript, the row is built exactly
+  // as it always was.
+  const phone = useIsPhone();
+  const fold = phone && manuscript;
+  const [more, setMore] = useState(() => {
+    try {
+      return localStorage.getItem("wf-strip-more") === "on";
+    } catch {
+      return false;
+    }
+  });
+  const toggleMore = () =>
+    setMore((m) => {
+      const n = !m;
+      try {
+        localStorage.setItem("wf-strip-more", n ? "on" : "off");
+      } catch {
+        // A convenience only.
+      }
+      return n;
+    });
+  const alignTrio = manuscript
+    ? (() => {
+        const cur = curTypography(editor);
+        return (
+          <>
+            {btn(
+              withKeys("Align left", "Mod-Shift-l"),
+              <AlignLeft size={15} />,
+              () => setDocAlign(editor, "left"),
+              cur.align === null,
+            )}
+            {btn(
+              withKeys("Center", "Mod-Shift-e"),
+              <AlignCenter size={15} />,
+              () => setDocAlign(editor, "center"),
+              cur.align === "center",
+            )}
+            {btn(
+              withKeys("Align right", "Mod-Shift-r"),
+              <AlignRight size={15} />,
+              () => setDocAlign(editor, "right"),
+              cur.align === "right",
+            )}
+          </>
+        );
+      })()
+    : null;
+  const quoteBtn = manuscript
+    ? btn(
+        "Block quote for letters, signs and extracts",
+        <Quote size={15} />,
+        () => chain().toggleBlockquote().run(),
+        editor.isActive("blockquote"),
+      )
+    : null;
+  const sceneBtn = manuscript
+    ? btn("Scene break (or type * * * and press Enter)", <Asterisk size={15} />, () =>
+        chain().setHorizontalRule().run(),
+      )
+    : null;
+  const pageBtn = manuscript
+    ? (() => {
+        const opens = opensSection(editor.state.selection.$from.parent);
+        return btn(
+          opens ? "Chapters always start on a new page" : withKeys("Page break: start this paragraph on a new page", "Mod-Enter"),
+          <SeparatorHorizontal size={15} />,
+          () => togglePageBreakBefore(editor),
+          !opens && curTypography(editor).pageBreakBefore === true,
+          opens,
+        );
+      })()
+    : null;
+  const imageBtn = allowImages
+    ? btn(
+        uploading ? "Uploading…" : "Insert image",
+        <ImagePlus size={15} />,
+        () => fileRef.current?.click(),
+        false,
+        uploading,
+      )
+    : null;
+  const undoBtn = btn("Undo", <Undo2 size={15} />, () => chain().undo().run(), false, !editor.can().undo());
+  const redoBtn = btn("Redo", <Redo2 size={15} />, () => chain().redo().run(), false, !editor.can().redo());
+
+  if (fold) {
+    return (
+      <div className="wf-editor-toolbar wf-strip">
+        <div className="wf-strip-core">
+          {leading}
+          {leading && <span className="wf-toolbar-sep" />}
+          {btn("Bold", <Bold size={15} />, () => toggleWordMark(editor, "bold"), editor.isActive("bold"))}
+          {btn(
+            "Italic",
+            <Italic size={15} />,
+            () => toggleWordMark(editor, "italic"),
+            editor.isActive("italic"),
+          )}
+          {sceneBtn}
+          {allowImages && (
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void insertImage(file);
+                e.target.value = "";
+              }}
+            />
+          )}
+          <span className="wf-toolbar-sep" />
+          {undoBtn}
+          <button
+            type="button"
+            className="wf-strip-toggle"
+            title={more ? "Fewer tools" : "More tools"}
+            aria-label={more ? "Fewer tools" : "More tools"}
+            aria-expanded={more}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={toggleMore}
+          >
+            {more ? <ChevronUp size={19} /> : <ChevronDown size={19} />}
+          </button>
+        </div>
+        {more && (
+          <div className="wf-strip-more">
+            {alignTrio}
+            {quoteBtn}
+            {pageBtn}
+            {imageBtn}
+            {redoBtn}
+            {trailing && <span className="wf-toolbar-tail">{trailing}</span>}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="wf-editor-toolbar">
       {leading}
@@ -279,56 +427,14 @@ export function Toolbar({
           })()}
         </>
       )}
-      {manuscript && (
+      {manuscript && !fold && (
         <>
           <span className="wf-toolbar-sep" />
-          {(() => {
-            const cur = curTypography(editor);
-            return (
-              <>
-                {btn(
-                  withKeys("Align left", "Mod-Shift-l"),
-                  <AlignLeft size={15} />,
-                  () => setDocAlign(editor, "left"),
-                  cur.align === null,
-                )}
-                {btn(
-                  withKeys("Center", "Mod-Shift-e"),
-                  <AlignCenter size={15} />,
-                  () => setDocAlign(editor, "center"),
-                  cur.align === "center",
-                )}
-                {btn(
-                  withKeys("Align right", "Mod-Shift-r"),
-                  <AlignRight size={15} />,
-                  () => setDocAlign(editor, "right"),
-                  cur.align === "right",
-                )}
-              </>
-            );
-          })()}
+          {alignTrio}
           <span className="wf-toolbar-sep" />
-          {btn(
-            "Block quote for letters, signs and extracts",
-            <Quote size={15} />,
-            () => chain().toggleBlockquote().run(),
-            editor.isActive("blockquote"),
-          )}
-          {btn(
-            "Scene break (or type * * * and press Enter)",
-            <Asterisk size={15} />,
-            () => chain().setHorizontalRule().run(),
-          )}
-          {(() => {
-            const opens = opensSection(editor.state.selection.$from.parent);
-            return btn(
-              opens ? "Chapters always start on a new page" : withKeys("Page break: start this paragraph on a new page", "Mod-Enter"),
-              <SeparatorHorizontal size={15} />,
-              () => togglePageBreakBefore(editor),
-              !opens && curTypography(editor).pageBreakBefore === true,
-              opens,
-            );
-          })()}
+          {quoteBtn}
+          {sceneBtn}
+          {pageBtn}
         </>
       )}
       {richBlocks && (
@@ -368,43 +474,27 @@ export function Toolbar({
         </>
       )}
       {allowImages && (
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void insertImage(file);
+            e.target.value = "";
+          }}
+        />
+      )}
+      {allowImages && (
         <>
           <span className="wf-toolbar-sep" />
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void insertImage(file);
-              e.target.value = "";
-            }}
-          />
-          {btn(
-            uploading ? "Uploading…" : "Insert image",
-            <ImagePlus size={15} />,
-            () => fileRef.current?.click(),
-            false,
-            uploading,
-          )}
+          {imageBtn}
         </>
       )}
       <span className="wf-toolbar-sep" />
-      {btn(
-        "Undo",
-        <Undo2 size={15} />,
-        () => chain().undo().run(),
-        false,
-        !editor.can().undo(),
-      )}
-      {btn(
-        "Redo",
-        <Redo2 size={15} />,
-        () => chain().redo().run(),
-        false,
-        !editor.can().redo(),
-      )}
+      {undoBtn}
+      {redoBtn}
       {trailing && <span className="wf-toolbar-tail">{trailing}</span>}
     </div>
   );
