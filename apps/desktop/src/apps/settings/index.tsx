@@ -8,6 +8,7 @@ import {
   Fingerprint,
   Mic,
   MonitorSmartphone,
+  Palette,
   Settings as SettingsIcon,
   ShieldCheck,
   UserRound,
@@ -78,6 +79,7 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 type Tab =
   | "profile"
+  | "appearance"
   | "writing"
   | "voice"
   | "notifications"
@@ -95,6 +97,7 @@ function SettingsView() {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; show: boolean }[] = [
     { id: "profile", label: "Profile", icon: <UserRound size={15} />, show: true },
+    { id: "appearance", label: "Appearance", icon: <Palette size={15} />, show: true },
     { id: "writing", label: "Writing", icon: <PenLine size={15} />, show: true },
     // Devices, updates and which servers you know are this device's own.
     { id: "voice", label: "Voice & Video", icon: <Mic size={15} />, show: true },
@@ -128,6 +131,7 @@ function SettingsView() {
         {error && <p className="wf-connect-error">{error}</p>}
         {tab === "profile" &&
           (offline ? <OfflineProfileTab onError={setError} /> : <ProfileTab onError={setError} />)}
+        {tab === "appearance" && <AppearanceTab />}
         {tab === "writing" && <WritingTab />}
         {tab === "voice" && <VoiceTab onError={setError} />}
         {tab === "notifications" && <NotificationsTab />}
@@ -302,7 +306,6 @@ function OfflineProfileTab({ onError }: { onError: (e: string | null) => void })
           </button>
         )}
       </div>
-      <AppearanceSection />
     </section>
   );
 }
@@ -594,7 +597,6 @@ function ProfileTab({ onError }: { onError: (e: string | null) => void }) {
       )}
       </>
       )}
-      <AppearanceSection />
     </section>
   );
 }
@@ -860,6 +862,16 @@ function VoiceTab({ onError }: { onError: (e: string | null) => void }) {
   );
 }
 
+
+/** Appearance, a tab of its own (Alex, 2026-12-15: "not just as a bolt
+ *  on to the profile"): the section below, on a tab beside the others. */
+function AppearanceTab() {
+  return (
+    <section>
+      <AppearanceSection />
+    </section>
+  );
+}
 
 /** Appearance: the app theme and the writing paper, as dropdown
  *  pickers. The paper choice lives here now (it was a checkbox on the
