@@ -1780,7 +1780,7 @@ export function Ribbon({
       <GroupRow
         key={shown}
         groups={groups}
-        scroll={phone}
+        phoneFold={phone}
         leading={
           phone ? (
             <>
@@ -1811,71 +1811,141 @@ export function Ribbon({
 }
 
 /**
- * A row of groups. When the row is too narrow, whole groups move into a
- * "more" menu — last first, so what's kept is what's used most. Widths are
- * read from a hidden copy of the row, so showing and hiding never feeds
- * back into the measurement.
+ * A row of groups. When the row is too narrow, whole groups move out of
+ * it — last first, so what's kept is what's used most. Widths are read
+ * from a hidden copy of the row, so showing and hiding never feeds back
+ * into the measurement. On a desktop the overflow goes into a "more"
+ * menu; on a phone it folds under a chevron instead, in place — a
+ * phone's ribbon never scrolls sideways.
  */
-function GroupRow({ groups, scroll, leading, trailing }: { groups: Group[]; scroll: boolean; leading: ReactNode; trailing: ReactNode }) {
+function GroupRow({ groups, phoneFold, leading, trailing }: { groups: Group[]; phoneFold: boolean; leading: ReactNode; trailing: ReactNode }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(groups.length);
   const shown = groups.filter((g) => g.content !== null);
+  // The phone fold: shut unless it was left open (the app's dropdown
+  // law), remembered the way the manuscript strip's fold is. The row
+  // remounts on every tab change, so the state is read back from store
+  // each time rather than held here.
+  const [more, setMore] = useState(() => {
+    try {
+      return localStorage.getItem("wf-ribbon-more") === "on";
+    } catch {
+      return false;
+    }
+  });
+  const toggleMore = () =>
+    setMore((m) => {
+      const n = !m;
+      try {
+        localStorage.setItem("wf-ribbon-more", n ? "on" : "off");
+      } catch {
+        // A convenience only.
+      }
+      return n;
+    });
+  // When the bar can't hold the groups and the tail (the word count and
+  // its goal) together, the tail folds with the overflow — the same
+  // trade the manuscript strip makes. Its width is remembered from when
+  // it last rode the bar, since folded it can't be measured there.
+  const [tailFolded, setTailFolded] = useState(false);
+  const tailWidth = useRef(0);
 
   useLayoutEffect(() => {
-    if (scroll) {
-      setFit(shown.length);
-      return;
-    }
     const row = rowRef.current;
     const measure = measureRef.current;
     if (!row || !measure) return;
     const compute = () => {
       const widths = [...measure.children].map((el) => (el as HTMLElement).offsetWidth);
-      const available = row.clientWidth;
-      const MORE = 44;
-      let used = 0;
-      let count = 0;
-      for (let i = 0; i < widths.length; i += 1) {
-        const rest = i === widths.length - 1 ? 0 : MORE;
-        if (used + widths[i] + rest > available) break;
-        used += widths[i];
-        count += 1;
+      if (!phoneFold) {
+        const MORE = 44;
+        let used = 0;
+        let count = 0;
+        for (let i = 0; i < widths.length; i += 1) {
+          const rest = i === widths.length - 1 ? 0 : MORE;
+          if (used + widths[i] + rest > row.clientWidth) break;
+          used += widths[i];
+          count += 1;
+        }
+        setFit(Math.max(1, count));
+        return;
       }
+      // On a phone: the tab picker and the suggesting chip ride this row
+      // too, and the row keeps its own padding — none of that is room the
+      // groups can have. First try everything on the bar, tail and all;
+      // if that doesn't fit, the tail folds with the overflow and the
+      // toggle takes the room instead.
+      const lead = row.querySelector<HTMLElement>(".wf-ribbon-tabpick");
+      const chip = row.querySelector<HTMLElement>(".wf-ribbon-suggesting");
+      const tail = row.querySelector<HTMLElement>(".wf-ribbon-tail");
+      if (tail) tailWidth.current = tail.offsetWidth;
+      const avail =
+        row.clientWidth - (lead?.offsetWidth ?? 0) - (chip?.offsetWidth ?? 0) - 24;
+      const fitting = (room: number) => {
+        let used = 0;
+        let count = 0;
+        for (const w of widths) {
+          if (used + w > room) break;
+          used += w;
+          count += 1;
+        }
+        return count;
+      };
+      if (widths.length <= 1 || fitting(avail - tailWidth.current) === widths.length) {
+        setFit(Math.max(1, widths.length));
+        setTailFolded(false);
+        return;
+      }
+      let count = fitting(avail - 44 /* the fold toggle */);
+      if (count === widths.length) count = widths.length - 1;
       setFit(Math.max(1, count));
+      setTailFolded(true);
     };
     compute();
     const observer = new ResizeObserver(compute);
     observer.observe(row);
     observer.observe(measure);
     return () => observer.disconnect();
-  }, [scroll, shown.length]);
+  }, [phoneFold, shown.length]);
 
-  const visible = scroll ? shown : shown.slice(0, fit);
-  const hidden = scroll ? [] : shown.slice(fit);
+  const visible = shown.slice(0, fit);
+  const hidden = shown.slice(fit);
 
   return (
-    <div className={`wf-ribbon-row${scroll ? " scroll" : ""}`} ref={rowRef}>
-      {leading}
-      {visible.map((g) => (
-        <div key={g.id} className="wf-ribbon-group" data-group={g.id}>
-          {g.content}
-        </div>
-      ))}
-      {hidden.length > 0 && (
-        <Flyout title="More" icon={<MoreHorizontal size={16} />} caret={false} panelClass="wf-ribbon-more">
-          {() =>
-            hidden.map((g) => (
-              <div key={g.id} className="wf-ribbon-more-group">
-                <span>{g.label}</span>
-                <div className="wf-ribbon-group">{g.content}</div>
-              </div>
-            ))
-          }
-        </Flyout>
-      )}
-      {trailing && <span className="wf-ribbon-tail">{trailing}</span>}
-      {!scroll && (
+    <>
+      <div className="wf-ribbon-row" ref={rowRef}>
+        {leading}
+        {visible.map((g) => (
+          <div key={g.id} className="wf-ribbon-group" data-group={g.id}>
+            {g.content}
+          </div>
+        ))}
+        {!phoneFold && hidden.length > 0 && (
+          <Flyout title="More" icon={<MoreHorizontal size={16} />} caret={false} panelClass="wf-ribbon-more">
+            {() =>
+              hidden.map((g) => (
+                <div key={g.id} className="wf-ribbon-more-group">
+                  <span>{g.label}</span>
+                  <div className="wf-ribbon-group">{g.content}</div>
+                </div>
+              ))
+            }
+          </Flyout>
+        )}
+        {phoneFold && hidden.length > 0 && (
+          <button
+            type="button"
+            className="wf-ribbon-fold-toggle"
+            title={more ? "Fewer tools" : "More tools"}
+            aria-label={more ? "Fewer tools" : "More tools"}
+            aria-expanded={more}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={toggleMore}
+          >
+            {more ? <ChevronUp size={19} /> : <ChevronDown size={19} />}
+          </button>
+        )}
+        {trailing && (!phoneFold || !tailFolded) && <span className="wf-ribbon-tail">{trailing}</span>}
         <div className="wf-ribbon-measure" ref={measureRef} aria-hidden="true">
           {shown.map((g) => (
             <div key={g.id} className="wf-ribbon-group" inert>
@@ -1883,7 +1953,17 @@ function GroupRow({ groups, scroll, leading, trailing }: { groups: Group[]; scro
             </div>
           ))}
         </div>
+      </div>
+      {phoneFold && more && hidden.length > 0 && (
+        <div className="wf-ribbon-more-row">
+          {hidden.map((g) => (
+            <div key={g.id} className="wf-ribbon-group" data-group={g.id}>
+              {g.content}
+            </div>
+          ))}
+          {trailing && tailFolded && <span className="wf-ribbon-tail">{trailing}</span>}
+        </div>
       )}
-    </div>
+    </>
   );
 }
