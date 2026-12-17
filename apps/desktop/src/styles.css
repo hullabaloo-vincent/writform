@@ -16180,14 +16180,18 @@ body {
 /* ---- A document's toolbar on the phone keyboard (editor/ui/KeyboardDock) ----
    While the keyboard is up for the text, the toolbar leaves its place above
    the page and sits on the keyboard; the text area gives up that much at
-   its foot, so the caret is never behind it. --wf-kb is the keyboard's
-   height and --wf-kbdock-h the strip's, both set only while docked. */
+   its foot, so the caret is never behind it. The strip is pinned by a
+   transform KeyboardDock strikes from the visual viewport (its bottom
+   edge, wherever iOS has panned it): a `bottom:` offset would anchor it
+   to the layout viewport, whose foot iOS leaves behind the keyboard.
+   --wf-kb is the keyboard's height and --wf-kbdock-h the strip's, both
+   set only while docked. */
 
 .wf-kbdock.docked {
   position: fixed;
+  top: 0;
   left: 0;
   right: 0;
-  bottom: var(--wf-kb, 0px);
   z-index: 70;
   background: var(--wf-bg-raised);
   border-top: 1px solid var(--wf-border);
@@ -18742,6 +18746,57 @@ body {
     min-width: 0;
   }
 
+  /* While the keyboard is up for the text, the room's chrome folds to
+     the minimum: the header steps aside, and the app tab bar's bottom
+     clearance is given back, so the paper — not the furniture — gets
+     the height the keyboard leaves. Everything returns the moment the
+     keyboard closes (KeyboardDock strikes and clears the mark). */
+  html.wf-kb-docked .wf-doc-room > .wf-doc-header {
+    display: none;
+  }
+  html.wf-kb-docked {
+    --wf-bc: 0px;
+  }
+
+  /* The strip folded away by its own hide button: the bar's chrome goes
+     and its room slot collapses, and the button alone rests where it
+     always sits — the bar's foot, at the right end — over the paper's
+     bottom corner, one tap from bringing the bar back. The dock (its
+     positioning parent) is relative so the resting place is the same
+     docked on the keyboard as resting in the room. */
+  .wf-kbdock {
+    position: relative;
+  }
+  .wf-doc-toolbar .wf-editor-toolbar.wf-strip-resting {
+    position: static;
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    overflow: visible;
+  }
+  /* The hide button itself: a chip resting on the bar's top-right
+     shoulder — the one blank space the bar has (its row is full at
+     every phone width; the picker would fall to 43px at 360px if the
+     button took row space). Anchored to the dock's foot, which does
+     not move when the bar folds, so the chip sits in exactly the same
+     place with the bar shown, hidden, docked or resting. */
+  .wf-strip .wf-strip-hide {
+    position: absolute;
+    right: 6px;
+    bottom: 62px;
+    z-index: 5;
+    background: var(--wf-bg-raised);
+    border: 1px solid var(--wf-border);
+    border-radius: var(--wf-radius-md);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  }
+  .wf-doc-room > .wf-doc-toolbar:has(.wf-strip-resting) {
+    border-top: 0;
+    box-shadow: none;
+    padding-bottom: 0;
+  }
   /* The docked strip is its own layer over solid ground: while it rides
      the keyboard, the page scrolling beneath it cannot bleed through —
      no ghost text behind the buttons, no icons showing through icons. */

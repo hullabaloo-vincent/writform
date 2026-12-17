@@ -17,6 +17,8 @@ import {
   List,
   ListOrdered,
   Minus,
+  PanelBottomClose,
+  PanelBottomOpen,
   Quote,
   Redo2,
   SeparatorHorizontal,
@@ -208,6 +210,39 @@ export function Toolbar({
       }
       return n;
     });
+  // The whole strip folds away by its own button when the paper wants
+  // the room; the button stays resting in the bar's blank stretch (see
+  // styles.css), and the fold is remembered like every other fold here.
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem("wf-strip-hidden") === "on";
+    } catch {
+      return false;
+    }
+  });
+  const toggleHidden = () =>
+    setHidden((h) => {
+      const n = !h;
+      try {
+        localStorage.setItem("wf-strip-hidden", n ? "on" : "off");
+      } catch {
+        // A convenience only.
+      }
+      return n;
+    });
+  const hideBtn = (resting: boolean) => (
+    <button
+      type="button"
+      className="wf-strip-hide"
+      title={resting ? "Show the toolbar" : "Hide the toolbar"}
+      aria-label={resting ? "Show the toolbar" : "Hide the toolbar"}
+      aria-expanded={!hidden}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={toggleHidden}
+    >
+      {resting ? <PanelBottomOpen size={19} /> : <PanelBottomClose size={19} />}
+    </button>
+  );
   const alignTrio = manuscript
     ? (() => {
         const cur = curTypography(editor);
@@ -272,6 +307,10 @@ export function Toolbar({
   const undoBtn = btn("Undo", <Undo2 size={15} />, () => chain().undo().run(), false, !editor.can().undo());
   const redoBtn = btn("Redo", <Redo2 size={15} />, () => chain().redo().run(), false, !editor.can().redo());
 
+  if (fold && hidden) {
+    return <div className="wf-editor-toolbar wf-strip wf-strip-resting">{hideBtn(true)}</div>;
+  }
+
   if (fold) {
     return (
       <div className="wf-editor-toolbar wf-strip">
@@ -323,6 +362,7 @@ export function Toolbar({
             {trailing && <span className="wf-toolbar-tail">{trailing}</span>}
           </div>
         )}
+        {hideBtn(false)}
       </div>
     );
   }
