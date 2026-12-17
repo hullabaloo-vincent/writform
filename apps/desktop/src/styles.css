@@ -16180,14 +16180,18 @@ body {
 /* ---- A document's toolbar on the phone keyboard (editor/ui/KeyboardDock) ----
    While the keyboard is up for the text, the toolbar leaves its place above
    the page and sits on the keyboard; the text area gives up that much at
-   its foot, so the caret is never behind it. --wf-kb is the keyboard's
-   height and --wf-kbdock-h the strip's, both set only while docked. */
+   its foot, so the caret is never behind it. The strip is pinned by a
+   transform KeyboardDock strikes from the visual viewport (its bottom
+   edge, wherever iOS has panned it): a `bottom:` offset would anchor it
+   to the layout viewport, whose foot iOS leaves behind the keyboard.
+   --wf-kb is the keyboard's height and --wf-kbdock-h the strip's, both
+   set only while docked. */
 
 .wf-kbdock.docked {
   position: fixed;
+  top: 0;
   left: 0;
   right: 0;
-  bottom: var(--wf-kb, 0px);
   z-index: 70;
   background: var(--wf-bg-raised);
   border-top: 1px solid var(--wf-border);
@@ -18566,5 +18570,305 @@ body {
   .wf-plan-col-more {
     width: 36px;
     height: 32px;
+  }
+}
+/* ---- The writing surface on a phone (pr/06) ----
+   The rest of the app keeps its shape; only the writing surface changes,
+   and only at a phone's width (the app's phone is 767px; this block runs
+   to 800 so the in-between tablets get the same writing room). Above this
+   width nothing here applies and the desk is exactly as it was.
+
+   Three moves. The page takes the whole screen — no desk around the
+   sheet, no slab edge; the paper's own ground and ink run edge to edge,
+   in every paper (Row's Own keeps its glow: on that paper the glow is
+   the page's edge). The toolbar leaves the top of the page for the
+   bottom of the screen, where the thumb is, with nothing on it under
+   44px. And the manuscript's strip keeps only what a writer reaches
+   for mid-sentence; the rest folds under one toggle, folded unless it
+   was left open — the house dropdown law, in the strip. While the
+   keyboard is up the dock (editor/ui/KeyboardDock) still lifts the
+   strip onto the keyboard, as it always has. */
+@media (max-width: 800px) {
+  /* The room restacks: header, any bar, the page, and the toolbar last. */
+  .wf-doc-room > .wf-doc-header {
+    order: 0;
+  }
+  .wf-doc-room > .wf-connect-error,
+  .wf-doc-room > .wf-find-bar {
+    order: 1;
+  }
+  .wf-doc-room > .wf-doc-body {
+    order: 2;
+  }
+  .wf-doc-room > .wf-doc-toolbar {
+    order: 3;
+    border-bottom: 0;
+    border-top: 1px solid var(--wf-border);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.14);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Header targets a thumb can hit. */
+  .wf-doc-header button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The page is the screen. */
+  .wf-doc-scroll {
+    padding: 0 0 40px;
+  }
+  .wf-page {
+    width: 100%;
+  }
+  .wf-doc-scroll:not(.wf-paper-rows-own) .wf-page {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* The strip: full-size targets, and room for the fold's second row. */
+  .wf-doc-toolbar .wf-editor-toolbar {
+    flex-wrap: wrap;
+    overflow-x: auto;
+    min-height: 56px;
+    padding: 6px;
+    gap: 4px;
+  }
+  .wf-doc-toolbar .wf-editor-toolbar button {
+    width: 44px;
+    height: 44px;
+    flex: none;
+  }
+  .wf-doc-toolbar .wf-editor-toolbar button svg {
+    width: 19px;
+    height: 19px;
+  }
+  .wf-doc-toolbar .wf-toolbar-sep {
+    margin: 0 2px;
+  }
+  /* The strip's tail (zoom, the word count) is text, not icons: it keeps
+     its natural width on a full-height target. */
+  .wf-doc-toolbar .wf-toolbar-tail button {
+    width: auto;
+    min-width: 44px;
+    padding: 0 8px;
+  }
+  .wf-doc-stats {
+    font-size: 12.5px;
+  }
+  .wf-strip-more {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding-top: 6px;
+    margin-top: 2px;
+    border-top: 1px solid var(--wf-border);
+  }
+  /* The strip's core row never wraps: the one thing on it that can
+     give — the element picker — gives, and every control stays on the
+     one row, reachable. The toggle rides the row's right end. */
+  .wf-strip-core {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+  .wf-strip-toggle {
+    margin-left: auto;
+  }
+
+  /* The element picker: a phone's select, not a desktop one — it gives
+     the strip back its width, and its words are a phone's size. */
+  .wf-doc-element-control {
+    flex: 0 1 148px;
+    min-width: 0;
+  }
+  .wf-doc-element-control > span {
+    display: none;
+  }
+  .wf-doc-element {
+    min-width: 0;
+    width: 100%;
+    height: 44px;
+    font-size: 16px;
+  }
+
+  /* The ribbon's phone row (the Document format) gets the same targets. */
+  .wf-ribbon[data-phone] button {
+    min-width: 44px;
+    height: 44px;
+  }
+  .wf-ribbon[data-phone] button svg {
+    width: 18px;
+    height: 18px;
+  }
+  .wf-ribbon[data-phone] .wf-ribbon-select {
+    height: 44px;
+    font-size: 16px;
+  }
+  .wf-ribbon[data-phone] .wf-ribbon-font {
+    width: 104px;
+  }
+  .wf-ribbon[data-phone] .wf-ribbon-tail button {
+    width: auto;
+    padding: 0 8px;
+  }
+
+  /* The ribbon's fold: what didn't fit on the bar lives in place under
+     its chevron — the row never scrolls sideways, and a group wraps its
+     own buttons rather than running off the edge of the screen. */
+  .wf-ribbon-fold-toggle {
+    flex: none;
+  }
+  .wf-ribbon-more-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 0;
+    padding: 6px 12px 10px;
+    border-top: 1px solid var(--wf-border);
+  }
+  .wf-ribbon[data-phone] .wf-ribbon-group {
+    flex-wrap: wrap;
+  }
+  /* And if one group alone is wider than the bar, it gives: its buttons
+     wrap inside it rather than pushing the tail off the screen. */
+  .wf-ribbon[data-phone] .wf-ribbon-row > .wf-ribbon-group {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .wf-ribbon-more-row .wf-ribbon-group {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  /* While the keyboard is up for the text, the room's chrome folds to
+     the minimum: the header steps aside, and the app tab bar's bottom
+     clearance is given back, so the paper — not the furniture — gets
+     the height the keyboard leaves. Everything returns the moment the
+     keyboard closes (KeyboardDock strikes and clears the mark). */
+  html.wf-kb-docked .wf-doc-room > .wf-doc-header {
+    display: none;
+  }
+  html.wf-kb-docked {
+    --wf-bc: 0px;
+  }
+
+  /* The strip folded away by its own hide button: the bar's chrome goes
+     and its room slot collapses, and the button alone rests where it
+     always sits — the bar's foot, at the right end — over the paper's
+     bottom corner, one tap from bringing the bar back. The dock (its
+     positioning parent) is relative so the resting place is the same
+     docked on the keyboard as resting in the room. */
+  .wf-kbdock {
+    position: relative;
+  }
+  .wf-doc-toolbar .wf-editor-toolbar.wf-strip-resting {
+    position: static;
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    overflow: visible;
+  }
+  /* The hide button itself: a chip resting on the bar's top-right
+     shoulder — the one blank space the bar has (its row is full at
+     every phone width; the picker would fall to 43px at 360px if the
+     button took row space). Anchored to the dock's foot, which does
+     not move when the bar folds, so the chip sits in exactly the same
+     place with the bar shown, hidden, docked or resting. */
+  .wf-strip .wf-strip-hide {
+    position: absolute;
+    right: 6px;
+    bottom: 62px;
+    z-index: 5;
+    background: var(--wf-bg-raised);
+    border: 1px solid var(--wf-border);
+    border-radius: var(--wf-radius-md);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  }
+  .wf-doc-room > .wf-doc-toolbar:has(.wf-strip-resting) {
+    border-top: 0;
+    box-shadow: none;
+    padding-bottom: 0;
+  }
+  /* The docked strip is its own layer over solid ground: while it rides
+     the keyboard, the page scrolling beneath it cannot bleed through —
+     no ghost text behind the buttons, no icons showing through icons. */
+  .wf-kbdock.docked {
+    transform: translateZ(0);
+    will-change: transform;
+    isolation: isolate;
+    backface-visibility: hidden;
+  }
+  .wf-kbdock.docked .wf-editor-toolbar,
+  .wf-kbdock.docked .wf-ribbon {
+    background: var(--wf-bg-raised);
+  }
+  /* Docked, the strip gives up its own sideways scroll layer too: the
+     fold is its one arrangement, above the keyboard as in the room. */
+  .wf-kbdock.docked .wf-editor-toolbar.wf-strip {
+    overflow: visible;
+  }
+
+  /* The chapter bar, the find bar and the read-aloud bar: same law. */
+  .wf-chapter-bar {
+    width: calc(100% - 16px);
+    padding: 4px;
+    font-size: 13px;
+  }
+  .wf-chapter-bar button.wf-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .wf-chapter-bar button.wf-chapter-bar-all {
+    height: 44px;
+    font-size: 13px;
+    padding: 0 14px;
+  }
+  .wf-find-bar {
+    padding: 8px;
+    gap: 8px;
+  }
+  .wf-find-bar button {
+    min-width: 44px;
+    height: 44px;
+  }
+  .wf-find-bar input,
+  .wf-find-bar select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .wf-read-bar select {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  /* The selection bubble: targets a thumb can hit, and it wraps rather
+     than running off the edge of a narrow screen. */
+  .wf-selection-bubble {
+    max-width: calc(100vw - 16px);
+    flex-wrap: wrap;
+  }
+  .wf-selection-bubble button {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  /* Panels slide over the page a little wider. */
+  .wf-doc-panel {
+    width: min(88vw, 340px);
+  }
+
+  /* Fields in the room speak at a size a phone doesn't zoom into. */
+  .wf-doc-room input,
+  .wf-doc-room select,
+  .wf-doc-room textarea {
+    font-size: 16px;
   }
 }

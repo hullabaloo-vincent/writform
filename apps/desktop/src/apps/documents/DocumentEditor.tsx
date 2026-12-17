@@ -1462,6 +1462,8 @@ export function TitleEditor({
 /** Current paragraph's element type; changing it updates the paragraph. */
 export function ElementSelect({ editor, format }: { editor: Editor; format: string }) {
   const spec = FORMAT_SPECS[format];
+  // A phone has no keys to press: its options drop the shortcut suffixes.
+  const phone = useIsPhone();
   const [, bump] = useState(0);
   useEffect(() => {
     const update = () => bump((n) => n + 1);
@@ -1491,10 +1493,10 @@ export function ElementSelect({ editor, format }: { editor: Editor; format: stri
         {groupElements(spec.elements).map(([group, els]) =>
           group ? (
             <optgroup key={group} label={group}>
-              {els.map(elementOption)}
+              {els.map((el) => elementOption(el, phone))}
             </optgroup>
           ) : (
-            els.map(elementOption)
+            els.map((el) => elementOption(el, phone))
           ),
         )}
       </select>
@@ -1502,10 +1504,10 @@ export function ElementSelect({ editor, format }: { editor: Editor; format: stri
   );
 }
 
-const elementOption = (el: ElementSpec) => (
+const elementOption = (el: ElementSpec, bare = false) => (
   <option key={el.id} value={el.id} title={el.hint}>
     {el.label}
-    {el.shortcut ? `  ${keyLabel(el.shortcut)}` : ""}
+    {!bare && el.shortcut ? `  ${keyLabel(el.shortcut)}` : ""}
   </option>
 );
 

@@ -1267,6 +1267,16 @@ native app adds what a browser can't:
   keeps to one row: the way back, the title, whether your words are saved
   and **More**. More holds the format and every tool with its name beside
   it. The page's margins are a phone's, so the words get the width.
+- **Writing on a phone puts the paper first.** The page runs edge to edge
+  with no desk around it. The writing controls sit at the bottom of the
+  screen, under your thumb, and ride on top of the keyboard while you type.
+  The manuscript strip keeps the tools you reach for mid-sentence on one
+  row and folds the rest under a chevron. The Document ribbon folds the
+  same way. Both folds remember how you left them. A small button on the
+  toolbar's shoulder hides the bar altogether when you want the whole
+  screen for words, and it stays in the same place so you can bring the bar
+  back. Nothing you touch while drafting is smaller than 44 pixels. Wider
+  windows are unchanged.
 - **Saved to an iPad's home screen**, the app stays clear of the clock and
   the status bar at the top and of the home indicator at the bottom, at
   any width. A phone held sideways keeps clear of its corners.
