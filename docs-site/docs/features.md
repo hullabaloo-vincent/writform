@@ -194,7 +194,12 @@ submission manuscript.
   as **PDF/X-1a** (black ink only, so pictures are made gray) and **with
   bleed** (each page 0.125 in larger at the top, the bottom and the outside
   edge, with the page itself marked as the trim). The pages are set the
-  same either way.
+  same either way. A book can also be printed as a **dark paper edition**.
+  The Midnight edition paints every page a dark ground and sets the words
+  in light ink, in the book preview, the paperback PDF and the booklet
+  alike. Colors you gave the text are adjusted so they stay readable on
+  the dark page. The layout does not move. An edition is a color printing,
+  so PDF/X-1a is not offered with one.
   The **Booklet PDF** is for printing and folding at home. The
   **Ebook (EPUB)** is for Kindle, Apple Books, Kobo and Google Play. With
   *Embed the book's fonts* on, the body and heading fonts' files go inside
