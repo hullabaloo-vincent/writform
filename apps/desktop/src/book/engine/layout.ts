@@ -878,7 +878,7 @@ class Layout {
     const slots = Math.max(2, Math.ceil((h + 0.6 * this.L) / this.L));
     const cap = this.capOf(this.body);
     const y = -cap + ((slots - 1) * this.L + cap - h) / 2;
-    const items: DLItem[] = [{ t: "image", x: (this.textW - w) / 2, y, w, h, ref: art.src }];
+    const items: DLItem[] = [{ t: "image", x: (this.textW - w) / 2, y, w, h, ref: art.src, ornament: true }];
     return { h: slots, items, scene: { top: cloneItems(items), blank: false } };
   }
 

@@ -194,7 +194,13 @@ submission manuscript.
   as **PDF/X-1a** (black ink only, so pictures are made gray) and **with
   bleed** (each page 0.125 in larger at the top, the bottom and the outside
   edge, with the page itself marked as the trim). The pages are set the
-  same either way.
+  same either way. A book can also be printed as a **dark paper edition**.
+  The Midnight and Row's Own editions paint every page a dark ground and
+  set the words in light ink, in the book preview, the paperback PDF and
+  the booklet alike. Colors you gave the text are adjusted so they stay
+  readable on the dark page, and a picture scene break is turned over so
+  it does not vanish. The layout does not move. An edition is a color
+  printing, so PDF/X-1a is not offered with one.
   The **Booklet PDF** is for printing and folding at home. The
   **Ebook (EPUB)** is for Kindle, Apple Books, Kobo and Google Play. With
   *Embed the book's fonts* on, the body and heading fonts' files go inside
@@ -1217,6 +1223,13 @@ sessions, shared documents and notes, and friend requests. They are
 delivered only when you're not already looking at the relevant conversation.
 
 ## Customization
+
+- **Appearance** (Settings, then Appearance): the app theme and the writing
+  paper, each its own picker. Dark is the stock theme and Light is the stock
+  paper, and nothing changes until you pick something else. **Row's Own** is
+  an optional near-black theme with silver and teal, offered as an app theme,
+  a writing paper and a book edition. It is never the default. The choice is
+  this device's.
 
 - **Profile**: avatar, banner image, accent color, bio, and status
   (Settings → Profile). Your accent tints your name in chat and fills the

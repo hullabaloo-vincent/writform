@@ -8,6 +8,7 @@ import { saveExport } from "../../lib/saveFile";
 import { Modal } from "../../platform";
 import type { PressOptions } from "../engine/run";
 import { updateBook, type Book } from "../model/bookMap";
+import { darkEdition, useBookPaper, type BookPaper } from "../preview/midnight";
 import { modelPictureUrls, modelPictureViews } from "../model/pictures";
 import { buildModel } from "../model/buildModel";
 import type { BookModel, Warning } from "../model/types";
@@ -24,9 +25,11 @@ export interface BuiltFile {
   summary: string;
 }
 
-/** What a press was asked for last time, on this device. */
+/** What a press was asked for last time, on this device. (The paper
+ *  edition is remembered by its own store — preview/midnight.ts.) */
 const PRESS_KEY = "wf-book-press";
-function loadPress(): Required<PressOptions> {
+type PressChoices = { x1a: boolean; bleed: boolean };
+function loadPress(): PressChoices {
   try {
     const raw = JSON.parse(localStorage.getItem(PRESS_KEY) ?? "{}") as Record<string, unknown>;
     return { x1a: raw.x1a === true, bleed: raw.bleed === true };
@@ -34,7 +37,7 @@ function loadPress(): Required<PressOptions> {
     return { x1a: false, bleed: false };
   }
 }
-function savePress(press: Required<PressOptions>): void {
+function savePress(press: PressChoices): void {
   try {
     localStorage.setItem(PRESS_KEY, JSON.stringify(press));
   } catch {
@@ -83,6 +86,9 @@ export function ExportBookDialog({
   const savedCover = !!book.cover.front || !!book.cover.wrap || book.cover.texts.some((t) => t.panel === "front" && t.text.trim() !== "");
   const [useSaved, setUseSaved] = useState(true);
   const [press, setPress] = useState(loadPress);
+  // The paper edition, shared with the book preview (midnight.ts).
+  const paperChoice = useBookPaper((s) => s.paper);
+  const setPaperChoice = useBookPaper((s) => s.set);
   const [phase, setPhase] = useState<"preflight" | "building" | "ready" | "error">("preflight");
   const [progress, setProgress] = useState("");
   const [built, setBuilt] = useState<BuiltFile | null>(null);
@@ -152,7 +158,14 @@ export function ExportBookDialog({
       } else {
         const { buildPrintFile } = await import("../exportBook");
         if (kind === "paperback") savePress(press);
-        result = await buildPrintFile(kind, model, (p) => setProgress(p), kind === "paperback" ? press : undefined);
+        const edition = darkEdition(paperChoice);
+        const pressArg: PressOptions | undefined =
+          kind === "paperback"
+            ? { ...press, ...(edition ? { paper: edition } : {}) }
+            : edition
+              ? { paper: edition }
+              : undefined;
+        result = await buildPrintFile(kind, model, (p) => setProgress(p), pressArg);
       }
       setBuilt(result);
       setPhase("ready");
@@ -242,22 +255,56 @@ export function ExportBookDialog({
         </div>
       )}
 
-      {kind === "paperback" && phase !== "ready" && (
+      {(kind === "paperback" || kind === "booklet") && phase !== "ready" && (
         <div className="wf-export-press">
+          {kind === "paperback" && (
+            <label className="wf-print-option">
+              <input
+                type="checkbox"
+                checked={press.x1a}
+                disabled={phase === "building" || paperChoice !== "light"}
+                onChange={(e) => setPress({ ...press, x1a: e.target.checked })}
+              />
+              <span>
+                PDF/X-1a for a printer
+                <small>The form IngramSpark and many printers ask for. It is for black ink only, so pictures are made gray.</small>
+                {paperChoice !== "light" && <small className="wf-export-art-note">Not with a dark paper edition. An edition is a color printing, so choose Light paper for PDF/X-1a.</small>}
+              </span>
+            </label>
+          )}
+          {kind === "paperback" && (
+            <label className="wf-print-option">
+              <input type="checkbox" checked={press.bleed} disabled={phase === "building"} onChange={(e) => setPress({ ...press, bleed: e.target.checked })} />
+              <span>
+                With bleed
+                <small>Each page is made 0.125 in larger at the top, the bottom and the outside edge. Choose it when the printer asks for a file with bleed.</small>
+                {!press.bleed && modelHasArt && <small className="wf-export-art-note">This book has chapter art. Without bleed the printer may trim it short of the paper’s edge.</small>}
+              </span>
+            </label>
+          )}
           <label className="wf-print-option">
-            <input type="checkbox" checked={press.x1a} disabled={phase === "building"} onChange={(e) => setPress({ ...press, x1a: e.target.checked })} />
             <span>
-              PDF/X-1a for a printer
-              <small>The form IngramSpark and many printers ask for. It is for black ink only, so pictures are made gray.</small>
+              Paper
+              <small>
+                A dark edition prints the book on black paper, in silver ink: a midnight edition. The
+                cover is not included, and the typesetting and pagination are unchanged. Only the paper and the ink differ.
+              </small>
             </span>
-          </label>
-          <label className="wf-print-option">
-            <input type="checkbox" checked={press.bleed} disabled={phase === "building"} onChange={(e) => setPress({ ...press, bleed: e.target.checked })} />
-            <span>
-              With bleed
-              <small>Each page is made 0.125 in larger at the top, the bottom and the outside edge. Choose it when the printer asks for a file with bleed.</small>
-              {!press.bleed && modelHasArt && <small className="wf-export-art-note">This book has chapter art. Without bleed the printer may trim it short of the paper’s edge.</small>}
-            </span>
+            <select
+              className="wf-export-paper"
+              aria-label="Paper"
+              value={paperChoice}
+              disabled={phase === "building"}
+              onChange={(e) => setPaperChoice(e.target.value as BookPaper)}
+            >
+              <option value="light">Light</option>
+              <option value="midnight" disabled={press.x1a}>
+                Midnight edition
+              </option>
+              <option value="rows-own" disabled={press.x1a}>
+                Row’s Own edition
+              </option>
+            </select>
           </label>
         </div>
       )}

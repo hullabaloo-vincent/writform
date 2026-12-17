@@ -211,7 +211,7 @@ await (async () => {
   const host2 = mountPoint();
   const root2 = createRoot(host2);
   await act(async () => root2.render(createElement(ExportBookDialog, { kind: "booklet", editor, ydoc, book, format: "manuscript", readonly: false, onShowSource() {}, onClose() {} })));
-  check("a booklet's dialog has no such choices", !document.body.querySelector(".wf-export-press"));
+  check("a booklet's dialog has none of the press's choices — but the paper is offered there too", !document.body.querySelector('.wf-export-press input[type="checkbox"]') && !!document.body.querySelector(".wf-export-paper"));
   await act(async () => root2.unmount());
 })();
 

@@ -17,27 +17,67 @@ import { parseBorder } from "../schema/sanitize";
 
 const KEY = "wf-doc-paper";
 
-export const useDarkPaper = create<{ dark: boolean; set: (dark: boolean) => void }>((set) => ({
-  dark: (() => {
-    try {
-      return localStorage.getItem(KEY) === "dark";
-    } catch {
-      return false;
-    }
-  })(),
-  set: (dark) => {
-    set({ dark });
-    try {
-      localStorage.setItem(KEY, dark ? "dark" : "light");
-    } catch {
-      // A convenience only.
-    }
-  },
-}));
+/**
+ * The writing surface: light paper, dark paper, or Row's Own — a
+ * near-black paper with silver ink. `paper` is the source of truth;
+ * `dark` is kept in step with it (dark = any paper but light) so every
+ * reader that only asks "is it dark?" keeps working unchanged. An
+ * unset choice is Light paper, as the client has always opened.
+ */
+export type PaperChoice = "light" | "dark" | "rows-own";
+
+function initialPaper(): PaperChoice {
+  try {
+    const stored = localStorage.getItem(KEY);
+    if (stored === "dark" || stored === "light" || stored === "rows-own") return stored;
+    return "light";
+  } catch {
+    return "light";
+  }
+}
+
+function persist(paper: PaperChoice) {
+  try {
+    localStorage.setItem(KEY, paper);
+  } catch {
+    // A convenience only.
+  }
+}
+
+export const useDarkPaper = create<{
+  paper: PaperChoice;
+  dark: boolean;
+  setPaper: (paper: PaperChoice) => void;
+  set: (dark: boolean) => void;
+}>((set) => {
+  const paper = initialPaper();
+  return {
+    paper,
+    dark: paper !== "light",
+    setPaper: (next) => {
+      set({ paper: next, dark: next !== "light" });
+      persist(next);
+    },
+    // The legacy boolean setter, kept for the desk / zoom / command
+    // toggles: true is Dark paper, false is Light, exactly as before.
+    set: (dark) => {
+      const next: PaperChoice = dark ? "dark" : "light";
+      set({ paper: next, dark });
+      persist(next);
+    },
+  };
+});
 
 /** The dark page and the ink on it. */
 export const DARK_PAPER = "#1d1d22";
 export const DARK_INK = "#dcdce2";
+
+/** Row's Own paper: a near-black ground with silver ink — one step up
+ *  the theme's surface ladder from the desk (#05090b) so the page stays
+ *  a distinct sheet. Ink on ground measures 18.02:1 by this file's own
+ *  contrast(). */
+export const ROWS_OWN_PAPER = "#0b1216";
+export const ROWS_OWN_INK = "#e6fffa";
 
 const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 const lin = (v: number) => (v <= 10.31475 ? v / 3294.6 : Math.pow((v + 14.025) / 269.025, 2.4));
@@ -57,18 +97,27 @@ const hex = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16
  * there, else mixed towards white until it can. Near black and near grey
  * with no colour to speak of becomes the page's own ink.
  */
-export function onDarkPaper(color: string): string {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return DARK_INK;
+export function onPaper(color: string, ground: string, ink: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return ink;
   const c = color.toLowerCase();
-  if (contrast(c, DARK_PAPER) >= 4.5) return c;
+  if (contrast(c, ground) >= 4.5) return c;
   const [r, g, b] = rgb(c);
-  if (Math.max(r, g, b) - Math.min(r, g, b) < 24) return DARK_INK;
+  if (Math.max(r, g, b) - Math.min(r, g, b) < 24) return ink;
   for (let step = 1; step <= 20; step += 1) {
     const t = step / 20;
     const mixed = `#${hex(r + (255 - r) * t)}${hex(g + (255 - g) * t)}${hex(b + (255 - b) * t)}`;
-    if (contrast(mixed, DARK_PAPER) >= 4.5) return mixed;
+    if (contrast(mixed, ground) >= 4.5) return mixed;
   }
-  return DARK_INK;
+  return ink;
+}
+
+export function onDarkPaper(color: string): string {
+  return onPaper(color, DARK_PAPER, DARK_INK);
+}
+
+/** A text colour as it is shown on Row's Own paper. */
+export function onRowsOwnPaper(color: string): string {
+  return onPaper(color, ROWS_OWN_PAPER, ROWS_OWN_INK);
 }
 
 /**
@@ -78,23 +127,30 @@ export function onDarkPaper(color: string): string {
  * heard. The second rule of a pair gives it back unchanged on a light
  * ground of its own.)
  */
-export function darkPaperCss(colors: readonly string[], lines: readonly string[] = []): string {
+export function darkPaperCss(
+  colors: readonly string[],
+  lines: readonly string[] = [],
+  scope = ".wf-paper-dark",
+  ground: string = DARK_PAPER,
+  ink: string = DARK_INK,
+): string {
+  const remap = (color: string) => onPaper(color, ground, ink);
   let css = "";
   for (const color of colors) {
     if (!/^#[0-9a-f]{6}$/.test(color)) continue;
-    const shown = onDarkPaper(color);
+    const shown = remap(color);
     if (shown === color) continue;
-    css += `.wf-paper-dark [data-tc="${color}"]{--wf-tc:${shown} !important}`;
-    css += `.wf-paper-dark :is([data-hl],[data-shade],td[data-bg]) [data-tc="${color}"]{--wf-tc:${color} !important}`;
+    css += `${scope} [data-tc="${color}"]{--wf-tc:${shown} !important}`;
+    css += `${scope} :is([data-hl],[data-shade],td[data-bg]) [data-tc="${color}"]{--wf-tc:${color} !important}`;
   }
   for (const color of lines) {
     if (!/^#[0-9a-f]{6}$/.test(color)) continue;
-    const shown = onDarkPaper(color);
+    const shown = remap(color);
     if (shown === color) continue;
     // (The colour is the last word of what the paragraph says of its border.)
     const said = `[data-bdr-v$=" ${color}"]`;
-    css += `.wf-paper-dark ${said}{--wf-bc:${shown} !important}`;
-    css += `.wf-paper-dark :is([data-shade]${said},td[data-bg] ${said}){--wf-bc:${color} !important}`;
+    css += `${scope} ${said}{--wf-bc:${shown} !important}`;
+    css += `${scope} :is([data-shade]${said},td[data-bg] ${said}){--wf-bc:${color} !important}`;
   }
   return css;
 }
@@ -123,17 +179,26 @@ export function lineColors(editor: Editor): string[] {
 
 /** The rules for the document that is open, kept up as colours are used
  *  (looked at again a moment after the text changes). Empty on light paper. */
-export function useDarkPaperCss(editor: Editor | null, dark: boolean): string {
+export function useDarkPaperCss(editor: Editor | null, dark: boolean | PaperChoice): string {
   const [css, setCss] = useState("");
+  // A boolean keeps its old meaning (true = dark paper); a PaperChoice
+  // names the paper, and the rules are scoped and grounded for it.
+  const active: PaperChoice | null =
+    dark === true ? "dark" : dark === false || dark === "light" ? null : dark;
   useEffect(() => {
-    if (!editor || !dark) {
+    if (!editor || !active) {
       setCss("");
       return;
     }
     let timer: ReturnType<typeof setTimeout> | null = null;
     const read = () => {
       timer = null;
-      if (!editor.isDestroyed) setCss(darkPaperCss(textColors(editor), lineColors(editor)));
+      if (editor.isDestroyed) return;
+      if (active === "rows-own") {
+        setCss(darkPaperCss(textColors(editor), lineColors(editor), ".wf-paper-rows-own", ROWS_OWN_PAPER, ROWS_OWN_INK));
+      } else {
+        setCss(darkPaperCss(textColors(editor), lineColors(editor)));
+      }
     };
     const soon = () => {
       if (timer) clearTimeout(timer);
@@ -145,6 +210,6 @@ export function useDarkPaperCss(editor: Editor | null, dark: boolean): string {
       if (timer) clearTimeout(timer);
       editor.off("update", soon);
     };
-  }, [editor, dark]);
+  }, [editor, active]);
   return css;
 }

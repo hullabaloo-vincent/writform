@@ -1,4 +1,5 @@
-import { useDarkPaper } from "../../editor/ui/darkPaper";
+import { useDarkPaper, type PaperChoice } from "../../editor/ui/darkPaper";
+import { useAppTheme, type AppTheme } from "../../lib/theme";
 import type { Kinds } from "../../editor/autocorrect/engine";
 import { useAutoCorrect } from "../../editor/autocorrect/store";
 import {
@@ -7,6 +8,7 @@ import {
   Fingerprint,
   Mic,
   MonitorSmartphone,
+  Palette,
   Settings as SettingsIcon,
   ShieldCheck,
   UserRound,
@@ -77,6 +79,7 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 type Tab =
   | "profile"
+  | "appearance"
   | "writing"
   | "voice"
   | "notifications"
@@ -94,6 +97,7 @@ function SettingsView() {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; show: boolean }[] = [
     { id: "profile", label: "Profile", icon: <UserRound size={15} />, show: true },
+    { id: "appearance", label: "Appearance", icon: <Palette size={15} />, show: true },
     { id: "writing", label: "Writing", icon: <PenLine size={15} />, show: true },
     // Devices, updates and which servers you know are this device's own.
     { id: "voice", label: "Voice & Video", icon: <Mic size={15} />, show: true },
@@ -127,6 +131,7 @@ function SettingsView() {
         {error && <p className="wf-connect-error">{error}</p>}
         {tab === "profile" &&
           (offline ? <OfflineProfileTab onError={setError} /> : <ProfileTab onError={setError} />)}
+        {tab === "appearance" && <AppearanceTab />}
         {tab === "writing" && <WritingTab />}
         {tab === "voice" && <VoiceTab onError={setError} />}
         {tab === "notifications" && <NotificationsTab />}
@@ -857,6 +862,51 @@ function VoiceTab({ onError }: { onError: (e: string | null) => void }) {
   );
 }
 
+
+/** Appearance, a tab of its own (Alex, 2026-12-15: "not just as a bolt
+ *  on to the profile"): the section below, on a tab beside the others. */
+function AppearanceTab() {
+  return (
+    <section>
+      <AppearanceSection />
+    </section>
+  );
+}
+
+/** Appearance: the app theme and the writing paper, as dropdown
+ *  pickers. The paper choice lives here now (it was a checkbox on the
+ *  Writing tab); the store behind it is the same one the editor reads. */
+function AppearanceSection() {
+  const theme = useAppTheme();
+  const paper = useDarkPaper();
+  return (
+    <>
+      <h3>Appearance</h3>
+      <label className="wf-settings-field">
+        Theme
+        <select value={theme.theme} onChange={(e) => theme.set(e.target.value as AppTheme)}>
+          <option value="dark">Dark</option>
+          <option value="rows-own">Row’s Own</option>
+        </select>
+      </label>
+      <label className="wf-settings-field">
+        Writing paper
+        <select value={paper.paper} onChange={(e) => paper.setPaper(e.target.value as PaperChoice)}>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+          <option value="rows-own">Row’s Own</option>
+        </select>
+      </label>
+      <p className="wf-session-meta">
+        The page you write on, whichever theme the app is wearing. Dark shows the page dark
+        with light text. Colored text is made lighter where it could not be read. Row’s Own is
+        a near-black paper with silver ink and a teal heart. This is for the screen only:
+        print, PDF and Word files are unchanged. On this device only.
+      </p>
+    </>
+  );
+}
+
 /** Per-device writing preferences. */
 // (Fetched when asked for: the checker is not part of opening Settings.)
 const MyRulesDialog = lazy(() => import("../../proof/ui/MyRulesDialog"));
@@ -879,7 +929,6 @@ function WritingTab() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [correctionsOpen, setCorrectionsOpen] = useState(false);
   const correct = useAutoCorrect();
-  const paper = useDarkPaper();
   const menu = useSelectionMenu();
   return (
     <section>
@@ -937,14 +986,6 @@ function WritingTab() {
         PDF. Turn it off for the simpler view, which only moves whole paragraphs to the next page
         and is an approximation. Takes effect the next time a document is opened. On this device
         only.
-      </p>
-      <label className="wf-settings-field wf-field-row">
-        <input type="checkbox" checked={paper.dark} onChange={(e) => paper.set(e.target.checked)} />
-        Dark paper while writing
-      </label>
-      <p className="wf-session-meta">
-        Shows the page dark with light text. Colored text is made lighter where it could not be read. This is for the
-        screen only: print, PDF and Word files are unchanged. On this device only.
       </p>
       <label className="wf-settings-field wf-field-row">
         <input type="checkbox" checked={!menu.off} onChange={(e) => menu.setOff(!e.target.checked)} />

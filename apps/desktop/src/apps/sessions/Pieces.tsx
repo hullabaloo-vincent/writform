@@ -260,6 +260,7 @@ function Piece({
 }) {
   const words = useMemo(() => countWordsInDocJson(doc), [doc]);
   const dark = useDarkPaper((s) => s.dark);
+  const paperChoice = useDarkPaper((s) => s.paper);
   return (
     <article className={`wf-piece${mine ? " mine" : ""}${most ? " most" : ""}`}>
       <header>
@@ -292,7 +293,7 @@ function Piece({
           </button>
         )}
       </header>
-      <div className={`wf-paper wf-rich-wrap${dark ? " dark" : ""}`}>
+      <div className={`wf-paper wf-rich-wrap${paperChoice === "rows-own" ? " rows-own" : dark ? " dark" : ""}`}>
         <RichDoc doc={doc} />
       </div>
     </article>
