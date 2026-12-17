@@ -5040,7 +5040,9 @@ textarea.wf-el-shape-text {
 
 .wf-documents-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  /* Roomier cards: the text column lives at the cover scale, not in a
+     slit beside it.  */
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -5078,18 +5080,22 @@ textarea.wf-el-shape-text {
 
 .wf-doc-card-title {
   font-weight: 600;
-  /* Truncate rather than blowing out the grid cell (the button base's
-     `nowrap` would otherwise just overflow). */
+  /* Two lines before any ellipsis: a title wraps once before it is cut,
+     rather than being cut to fit a single line. */
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 
 .wf-doc-card-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  row-gap: 2px;
   font-size: 12px;
+  line-height: 1.4;
   color: var(--wf-text-dim);
 }
 
@@ -12558,18 +12564,30 @@ body {
 }
 
 .wf-doc-card-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  position: relative;
+}
+
+/* The on-device marker: out of the clamp flow, riding the first line,
+   with the title text indented past it. */
+.wf-doc-card-title:has(> svg) {
+  padding-left: 21px;
+}
+
+.wf-doc-card-title svg {
+  position: absolute;
+  left: 0;
+  top: 2px;
 }
 
 .wf-doc-card-excerpt {
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  /* Eight lines: a real blurb shows whole, or is cut late - never at a
+     dozen words.  */
+  -webkit-line-clamp: 8;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--wf-text-dim);
 }
 
@@ -12583,7 +12601,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   max-width: 100%;
 }
@@ -12593,17 +12611,19 @@ body {
   min-width: 0;
 }
 
-/* A book with a cover: the cover down the left, as tall as the card. */
+/* A book with a cover: the cover down the left, given room to breathe —
+   the whole cover shown inside the card's own padding, the text beside
+   it.  */
 .wf-doc-card.has-cover .wf-doc-card-open {
   flex-direction: row;
-  align-items: stretch;
-  gap: 0;
-  padding: 0 34px 0 0;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 34px 12px 12px;
 }
 
 .wf-doc-card.has-cover .wf-doc-card-body {
   flex: 1;
-  padding: 12px 0 12px 14px;
+  padding: 0;
 }
 
 .wf-doc-card-cover {
@@ -12615,9 +12635,11 @@ body {
 }
 
 .wf-doc-card-cover.card {
-  width: 86px;
-  min-height: 128px;
-  border-right: 1px solid var(--wf-border);
+  width: 112px;
+  aspect-ratio: 2 / 3;
+  border: 1px solid var(--wf-border);
+  border-radius: 6px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
 }
 
 .wf-doc-card-cover.small {
@@ -12633,12 +12655,34 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
-/* A whole cover (back, spine, front): its front is on the right. */
+/* A whole cover (back, spine, front): the front is on the right, and it
+   is shown whole — the picture keeps its own proportions at the slot's
+   height, anchored to the right edge, so the front's edges survive;
+   what is cut away is the back, on the left. */
 .wf-doc-card-cover.wrap img {
-  object-position: 100% 50%;
+  left: auto;
+  width: auto;
+  max-width: none;
+}
+
+/* Phone widths: the cover steps down a little, so the text beside it
+   keeps a workable measure.  */
+@media (max-width: 767px) {
+  .wf-doc-card-cover.card {
+    width: 92px;
+  }
+
+  .wf-doc-card.has-cover .wf-doc-card-open {
+    gap: 10px;
+    padding: 10px 34px 10px 10px;
+  }
+
+  .wf-doc-card-excerpt {
+    -webkit-line-clamp: 5;
+  }
 }
 
 .wf-doc-card-tags {
@@ -14029,8 +14073,9 @@ body {
 .wf-home-recent-text strong {
   font-weight: 550;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .wf-home-recents time,
 .wf-home-server-state {
