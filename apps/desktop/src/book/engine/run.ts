@@ -64,6 +64,12 @@ export interface PressOptions {
   /** Each sheet larger than its page by the bleed (an eighth of an inch
    *  at the top, the foot and the outside edge). */
   bleed?: boolean;
+  /** A dark paper edition (midnight-20261214): the sheet painted in the
+   *  edition's ground, the ink its silver. Never with `x1a` — an edition
+   *  is a colour printing. Absent: light paper, as books have always
+   *  been. The edition never reaches the layout: the pages are set
+   *  exactly as they are without it. */
+  paper?: "midnight";
 }
 
 export { BLEED_PT } from "./types";
@@ -274,7 +280,14 @@ export class TypesetSession {
             // standard that lets it.)
             ...(req.pdf?.archive && !booklet ? { archive: req.attach ? ("3b" as const) : ("2b" as const) } : {}),
           }
-        : { booklet, feed, ...(req.kind === "paperback" && req.press?.x1a ? { x1a: true } : {}), ...(req.kind === "paperback" && req.press?.bleed ? { bleed: BLEED_PT } : {}) },
+        : {
+            booklet,
+            feed,
+            ...(req.kind === "paperback" && req.press?.x1a ? { x1a: true } : {}),
+            ...(req.kind === "paperback" && req.press?.bleed ? { bleed: BLEED_PT } : {}),
+            // A dark edition is written in colour, on its own ground.
+            ...(req.press?.paper && !req.press?.x1a ? { color: "rgb" as const, paper: req.press.paper } : {}),
+          },
     );
     const trim =
       isDoc(req) || req.kind === "submission-pdf" ? { w: dl.trim.w / 72, h: dl.trim.h / 72 } : trimSize(req.model.book.print);

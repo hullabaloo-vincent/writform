@@ -57,18 +57,22 @@ const hex = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16
  * there, else mixed towards white until it can. Near black and near grey
  * with no colour to speak of becomes the page's own ink.
  */
-export function onDarkPaper(color: string): string {
-  if (!/^#[0-9a-f]{6}$/i.test(color)) return DARK_INK;
+export function onPaper(color: string, ground: string, ink: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return ink;
   const c = color.toLowerCase();
-  if (contrast(c, DARK_PAPER) >= 4.5) return c;
+  if (contrast(c, ground) >= 4.5) return c;
   const [r, g, b] = rgb(c);
-  if (Math.max(r, g, b) - Math.min(r, g, b) < 24) return DARK_INK;
+  if (Math.max(r, g, b) - Math.min(r, g, b) < 24) return ink;
   for (let step = 1; step <= 20; step += 1) {
     const t = step / 20;
     const mixed = `#${hex(r + (255 - r) * t)}${hex(g + (255 - g) * t)}${hex(b + (255 - b) * t)}`;
-    if (contrast(mixed, DARK_PAPER) >= 4.5) return mixed;
+    if (contrast(mixed, ground) >= 4.5) return mixed;
   }
-  return DARK_INK;
+  return ink;
+}
+
+export function onDarkPaper(color: string): string {
+  return onPaper(color, DARK_PAPER, DARK_INK);
 }
 
 /**
@@ -78,23 +82,30 @@ export function onDarkPaper(color: string): string {
  * heard. The second rule of a pair gives it back unchanged on a light
  * ground of its own.)
  */
-export function darkPaperCss(colors: readonly string[], lines: readonly string[] = []): string {
+export function darkPaperCss(
+  colors: readonly string[],
+  lines: readonly string[] = [],
+  scope = ".wf-paper-dark",
+  ground: string = DARK_PAPER,
+  ink: string = DARK_INK,
+): string {
+  const remap = (color: string) => onPaper(color, ground, ink);
   let css = "";
   for (const color of colors) {
     if (!/^#[0-9a-f]{6}$/.test(color)) continue;
-    const shown = onDarkPaper(color);
+    const shown = remap(color);
     if (shown === color) continue;
-    css += `.wf-paper-dark [data-tc="${color}"]{--wf-tc:${shown} !important}`;
-    css += `.wf-paper-dark :is([data-hl],[data-shade],td[data-bg]) [data-tc="${color}"]{--wf-tc:${color} !important}`;
+    css += `${scope} [data-tc="${color}"]{--wf-tc:${shown} !important}`;
+    css += `${scope} :is([data-hl],[data-shade],td[data-bg]) [data-tc="${color}"]{--wf-tc:${color} !important}`;
   }
   for (const color of lines) {
     if (!/^#[0-9a-f]{6}$/.test(color)) continue;
-    const shown = onDarkPaper(color);
+    const shown = remap(color);
     if (shown === color) continue;
     // (The colour is the last word of what the paragraph says of its border.)
     const said = `[data-bdr-v$=" ${color}"]`;
-    css += `.wf-paper-dark ${said}{--wf-bc:${shown} !important}`;
-    css += `.wf-paper-dark :is([data-shade]${said},td[data-bg] ${said}){--wf-bc:${color} !important}`;
+    css += `${scope} ${said}{--wf-bc:${shown} !important}`;
+    css += `${scope} :is([data-shade]${said},td[data-bg] ${said}){--wf-bc:${color} !important}`;
   }
   return css;
 }

@@ -16,6 +16,7 @@ import { bookFileName } from "../exportBook";
 import { loadFaces, resolveFont, scriptFamilies } from "../../fonts/store";
 import { isCatalogBookFont } from "../fonts/registry";
 import { modelPictureUrls } from "../model/pictures";
+import { editionName, editionPalette, editionSuffix } from "../preview/midnight";
 import { headingMarkOf } from "../model/presets";
 import type { BookModel, Warning } from "../model/types";
 import type { PdfOptions, PictureQuality } from "../render/options";
@@ -178,17 +179,17 @@ const sizeOf = (p: PdfPicture) => (p instanceof Uint8Array ? p.length : p.bytes.
  * printing in black). Those that can't be had or read are named in
  * `failed`.
  */
-function pictureSource(quality: PictureQuality, flatten: boolean, failed: Set<string>, gray = false): PictureSource {
+function pictureSource(quality: PictureQuality, flatten: boolean, failed: Set<string>, gray = false, ground?: string): PictureSource {
   const maxPixels = canvasPixels();
   const one = async (want: PictureWant): Promise<PdfPicture | null> => {
-    const key = `${quality}|${flatten ? 1 : 0}${gray ? "g" : ""}|${quality === "original" ? "" : `${Math.round(want.w)}x${Math.round(want.h)}`}|${viewKey(want.url, want.view)}`;
+    const key = `${quality}|${flatten ? 1 : 0}${gray ? "g" : ""}${ground ? `@${ground}` : ""}|${quality === "original" ? "" : `${Math.round(want.w)}x${Math.round(want.h)}`}|${viewKey(want.url, want.view)}`;
     const known = ready.get(key);
     if (known) return known;
     const bytes = await fetchPicture(want.url);
     const info = bytes ? sniff(bytes) : null;
     if (!bytes || !info) return null;
     try {
-      const made = await makePicture(bytes, info, want, quality, { flatten, maxPixels, gray, view: want.view ?? null }, tools);
+      const made = await makePicture(bytes, info, want, quality, { flatten, ...(ground ? { flattenGround: ground } : {}), maxPixels, gray, view: want.view ?? null }, tools);
       const size = sizeOf(made);
       if (size <= READY_ONE) {
         ready.set(key, made);
@@ -482,13 +483,15 @@ export class Typesetter {
       images,
       now: Date.now(),
       ...(Object.keys(fonts.chains).length ? { chains: fonts.chains } : {}),
-      ...(kind === "paperback" && (press?.x1a || press?.bleed) ? { press } : {}),
+      ...((kind === "paperback" && (press?.x1a || press?.bleed)) || press?.paper ? { press } : {}),
     };
     // A book is for a press: pictures sharp on paper, on white, with
     // nothing see-through left in them (and in greys, for one that prints
-    // in black alone).
+    // in black alone). A dark paper edition flattens its pictures on the
+    // edition's own ground instead of white.
     const failed = new Set(missing);
-    const result = (await this.send("pdf", req, onProgress, undefined, pictureSource("print", true, failed, kind === "paperback" && !!press?.x1a))) as PrintResult;
+    const ground = press?.paper ? editionPalette(press.paper).ground : undefined;
+    const result = (await this.send("pdf", req, onProgress, undefined, pictureSource("print", true, failed, kind === "paperback" && !!press?.x1a, ground))) as PrintResult;
     if (fonts.warnings.length) result.warnings.push(...fonts.warnings);
     return { result, failed: failed.size };
   }
@@ -550,19 +553,19 @@ export async function typesetToPdf(kind: PrintKind, model: BookModel, onProgress
   if (kind === "paperback") {
     return {
       bytes: result.bytes,
-      fileName: `${bookFileName(model.book)} (paperback interior).pdf`,
+      fileName: `${bookFileName(model.book)} (paperback interior)${press?.paper ? editionSuffix(press.paper) : ""}.pdf`,
       saveKind: "pdf",
       warnings,
-      summary: `${result.pages} pages · ${trim} · inside margin ${fmt(result.insideMargin)} in${press?.bleed ? " · with bleed" : ""}${press?.x1a ? " · PDF/X-1a" : ""}`,
+      summary: `${result.pages} pages · ${trim} · inside margin ${fmt(result.insideMargin)} in${press?.bleed ? " · with bleed" : ""}${press?.x1a ? " · PDF/X-1a" : ""}${press?.paper ? ` · ${editionName(press.paper)}` : ""}`,
     };
   }
   if (kind === "booklet") {
     return {
       bytes: result.bytes,
-      fileName: `${bookFileName(model.book)} (booklet).pdf`,
+      fileName: `${bookFileName(model.book)} (booklet)${press?.paper ? editionSuffix(press.paper) : ""}.pdf`,
       saveKind: "pdf",
       warnings,
-      summary: `${result.pages} pages on ${result.sheets} sheets. Print two-sided, flipping on the short edge, then fold.`,
+      summary: `${press?.paper ? `${editionName(press.paper)} · ` : ""}${result.pages} pages on ${result.sheets} sheets. Print two-sided, flipping on the short edge, then fold.`,
     };
   }
   return {

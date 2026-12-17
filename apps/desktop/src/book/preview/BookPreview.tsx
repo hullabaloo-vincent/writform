@@ -3,7 +3,22 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Columns2, Download, Rectangle
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useSwipe } from "../../lib/useSwipe";
+import { useBookPaper, type BookPaper } from "./midnight";
 import { PageSvg } from "./PageSvg";
+
+/** The paper edition, chosen in the preview bars (midnight.ts): Light or
+ *  Midnight. The choice is the book's wherever it is made —
+ *  the preview and the export dialog share the one store. */
+export function BookPaperSelect() {
+  const paper = useBookPaper((s) => s.paper);
+  const set = useBookPaper((s) => s.set);
+  return (
+    <select className="wf-bp-paper-choice" title="Paper" value={paper} onChange={(e) => set(e.target.value as BookPaper)}>
+      <option value="light">Light paper</option>
+      <option value="midnight">Midnight paper</option>
+    </select>
+  );
+}
 import { sectionAt, spreadOf, usePreviewLayout, type PreviewSource } from "./usePreviewLayout";
 
 const PX_PER_PT = 96 / 72;
@@ -195,6 +210,7 @@ export function BookPreview({
                 </button>
               </>
             )}
+            <BookPaperSelect />
             {warnings.length > 0 && (
               <button
                 className={`wf-bp-warn${warningsOpen ? " active" : ""}`}

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Crosshair, Maximize2, X } from "lucide-react
 import { useEffect, useRef, useState } from "react";
 
 import type { DisplayList } from "../engine/types";
-import { pickSource, useSize } from "./BookPreview";
+import { BookPaperSelect, pickSource, useSize } from "./BookPreview";
 import { PageSvg } from "./PageSvg";
 import { mapPosition, pageForBlock, usePreviewLayout, type PreviewSource } from "./usePreviewLayout";
 
@@ -97,6 +97,7 @@ export function DockedPreview({
           <ChevronRight size={16} />
         </button>
         <span className="wf-statusbar-spacer" />
+        <BookPaperSelect />
         {busy && dl && <span className="wf-bp-pill inline">Updating…</span>}
         <button className="wf-icon" title="Go to the page you're writing on" disabled={!dl} onClick={() => dl && setAt(cursorPage(dl))}>
           <Crosshair size={15} />
