@@ -899,7 +899,7 @@ function AppearanceSection() {
       </label>
       <p className="wf-session-meta">
         The page you write on, whichever theme the app is wearing. Dark shows the page dark
-        with light text; colored text is made lighter where it could not be read. Row’s Own is
+        with light text. Colored text is made lighter where it could not be read. Row’s Own is
         a near-black paper with silver ink and a teal heart. This is for the screen only:
         print, PDF and Word files are unchanged. On this device only.
       </p>
